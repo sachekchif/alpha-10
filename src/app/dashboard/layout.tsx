@@ -6,22 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Users,
-  Settings,
-  Search,
-  Bell,
   Menu,
   X,
   ChevronDown,
   ChevronUp,
   LogOut,
-  Building2,
   Store,
-  ClipboardList,
-  FileText,
-  Activity,
-  Plug,
-  Megaphone,
-  Files,
   History,
   Clock,
   GraduationCap,
@@ -31,7 +21,7 @@ import {
 import { useAppDispatch, useAppSelector } from '@/auth/hooks/useReduxHooks';
 import { clearAuth } from '@/auth/store/authSlice';
 import { useLogoutMutation } from '@/auth/services/authApi';
-import { isSuperAdmin, isControl, hasFullAccess, getRoleLabel } from '@/auth/types/auth.types';
+import { hasFullAccess, getRoleLabel } from '@/auth/types/auth.types';
 
 export default function DashboardLayout({
   children,
@@ -43,18 +33,12 @@ export default function DashboardLayout({
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>('');
 
-  const pathname = usePathname();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const token = useAppSelector((state) => state.auth.token);
   const [logoutApi] = useLogoutMutation();
-
-  // Close mobile sidebar on route navigation
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   // Lock body scroll on mobile when sidebar drawer is open
   useEffect(() => {
@@ -121,8 +105,6 @@ export default function DashboardLayout({
   }, [isAuthenticated, token, router]);
 
   const userRole = user?.role;
-  const userIsSuperAdmin = isSuperAdmin(userRole);
-  const userIsControl = isControl(userRole);
   const fullAccess = hasFullAccess(userRole);
   const roleLabel = getRoleLabel(userRole);
 
@@ -172,21 +154,6 @@ export default function DashboardLayout({
 
         <div className="flex-1 overflow-y-auto py-2 flex flex-col gap-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
 
-          {/* Search inside Sidebar */}
-          {isExpanded && (
-            <div className="px-4">
-              <div className="relative w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                <input
-                  type="text"
-                  placeholder="Search here..."
-                  className="w-full bg-[#1a1a2e] text-white border-none py-2.5 pl-9 pr-8 rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-[#961A1C] transition-all font-medium placeholder-gray-500"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-[10px] font-bold">⌘/</span>
-              </div>
-            </div>
-          )}
-
           {/* ── GENERAL — visible to SuperAdmin and Control (full access to everything) ──────── */}
           {(fullAccess || !userRole) && (
             <div className="px-4">
@@ -203,29 +170,34 @@ export default function DashboardLayout({
                     { label: "Dashboard", href: "/dashboard/retail", exact: true },
                     { label: "Customers", href: "/dashboard/retail/customers" },
                     { label: "KYC", href: "/dashboard/retail/kyc" },
-                    { label: "Compliance", href: "/dashboard/retail/compliance" },
-                    { label: "Wallets", href: "/dashboard/retail/wallets" },
-                    { label: "Virtual Accounts", href: "/dashboard/retail/virtual-accounts" },
-                    { label: "Investments", href: "/dashboard/retail/investments" },
                     { label: "Mutual Funds", href: "/dashboard/retail/mutual-funds" },
-                    { label: "Bonds", href: "/dashboard/retail/bonds" },
                     { label: "Transactions", href: "/dashboard/retail/transactions" },
-                    { label: "Referrals", href: "/dashboard/retail/referrals" },
-                    { label: "Devices & Security", href: "/dashboard/retail/devices" },
                     { label: "Customer Support", href: "/dashboard/support" },
-                    { label: "Products", href: "/dashboard/retail/products" },
-                    { label: "Analytics", href: "/dashboard/retail/analytics" },
                     { label: "Education", href: "/dashboard/retail/education" },
                     { label: "Portfolio Settings", href: "/dashboard/retail/portfolio" },
                     { label: "Settings", href: "/dashboard/retail/settings" },
-                  ]}
-                />
+                    /*
+                     * MVP: keep unavailable route entries in source, but exclude them from navigation.
+                     * Add back after the matching backend APIs and frontend workflows are ready.
+                     * { label: "Compliance", href: "/dashboard/retail/compliance" },
+                     * { label: "Wallets", href: "/dashboard/retail/wallets" },
+                     * { label: "Virtual Accounts", href: "/dashboard/retail/virtual-accounts" },
+                     * { label: "Investments", href: "/dashboard/retail/investments" },
+                     * { label: "Bonds", href: "/dashboard/retail/bonds" },
+                     * { label: "Referrals", href: "/dashboard/retail/referrals" },
+                     * { label: "Devices & Security", href: "/dashboard/retail/devices" },
+                     * { label: "Products", href: "/dashboard/retail/products" },
+                     * { label: "Analytics", href: "/dashboard/retail/analytics" },
+                     */
+                    ]}
+                  />
 
-                <NavItem
-                  icon={<Building2 size={18} />}
-                  label="Corporate Banking"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
+                  {/* MVP: Corporate Banking is not in the currently enabled General/Retail scope.
+                  <NavItem
+                      icon={<Building2 size={18} />}
+                    label="Corporate Banking"
+                    isOpen={isExpanded}
+                    onNavigate={closeMobileSidebar}
                   subItems={[
                     { label: "Dashboard", href: "/dashboard/corporate", exact: true },
                     { label: "Customers", href: "/dashboard/corporate/customers" },
@@ -234,27 +206,31 @@ export default function DashboardLayout({
                     { label: "Transactions", href: "/dashboard/corporate/transactions" },
                   ]}
                 />
+                */}
 
                 <NavItem
                   icon={<GraduationCap size={18} />}
-                  label="Customers Education"
+                  label="Customer Education"
                   isOpen={isExpanded}
                   onNavigate={closeMobileSidebar}
                   subItems={[
                     { label: "Overview", href: "/dashboard/learn", exact: true },
-                    { label: "Investment Education", href: "/dashboard/retail/education" },
+                    { label: "Investment Overview", href: "/dashboard/retail/education" },
                     { label: "Articles", href: "/dashboard/learn/articles" },
+                    { label: "Topics", href: "/dashboard/learn/topics" },
                     { label: "Glossary", href: "/dashboard/learn/glossary" },
                     { label: "Quiz", href: "/dashboard/learn/quiz" },
-                    { label: "Topics", href: "/dashboard/learn/topics" },
                     { label: "Webinars", href: "/dashboard/learn/webinars" },
                   ]}
                 />
 
                 {isExpanded ? <hr className="border-gray-800 my-2 mx-2" /> : <div className="h-px bg-gray-800 my-2 mx-2"></div>}
 
+                {/* MVP: pending-approval queue has no implemented route yet.
                 <NavItem href="/dashboard/pending" icon={<ClipboardList size={18} />} label="Pending On Me" isOpen={isExpanded} onNavigate={closeMobileSidebar} hasDot />
+                */}
 
+                {/* MVP: retain routes in source until these sections have live APIs.
                 <NavItem
                   icon={<FileText size={18} />}
                   label="Reports"
@@ -331,6 +307,7 @@ export default function DashboardLayout({
                     { label: "Announcements", href: "/dashboard/cms/announcements" },
                   ]}
                 />
+                */}
 
                 {isExpanded ? <hr className="border-gray-800 my-2 mx-2" /> : <div className="h-px bg-gray-800 my-2 mx-2"></div>}
 
@@ -338,6 +315,7 @@ export default function DashboardLayout({
                 <NavItem href="/dashboard/support" icon={<Headphones size={18} />} label="Customer Support" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
                 <NavItem href="/dashboard/activity-logs" icon={<History size={18} />} label="Activity Logs" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
 
+                {/* MVP: settings sub-routes are not implemented yet.
                 <NavItem
                   icon={<Settings size={18} />}
                   label="Settings"
@@ -351,6 +329,7 @@ export default function DashboardLayout({
                     { label: "Feature Flags", href: "/dashboard/settings/features" },
                   ]}
                 />
+                */}
               </nav>
             </div>
           )}
@@ -401,22 +380,17 @@ export default function DashboardLayout({
             {/* Live Clock */}
             {currentTime && (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-300 shadow-xs">
-                <Clock size={14} className="text-[#961A1C] animate-pulse" />
+                <Clock size={14} className="text-[#961A1C]" />
                 <span>{currentTime}</span>
               </div>
             )}
-
-            <div className="relative cursor-pointer text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white transition">
-              <Bell size={22} />
-              <span className="absolute -top-1 -right-1 w-2 h-2 bg-[#961A1C] rounded-full border border-[#fff7f7] dark:border-gray-900"></span>
-            </div>
 
             <div className="flex items-center gap-3 cursor-pointer">
               <div className="hidden text-right md:block">
                 <p className="text-sm font-semibold text-gray-800 dark:text-white">{adminName}</p>
                 <p className="text-xs text-gray-500 font-medium">{roleLabel}</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#961A1C] to-[#4d0000] flex items-center justify-center text-white font-bold text-sm shadow-md border-2 border-white dark:border-gray-800">
+              <div className="w-10 h-10 rounded-full bg-[#961A1C] flex items-center justify-center text-white font-semibold text-sm border-2 border-white dark:border-gray-800">
                 {initials}
               </div>
             </div>
@@ -523,18 +497,15 @@ function NavItem({
   );
   const isActive = isDirectActive || isSubActive;
 
-  const [isExpanded, setIsExpanded] = useState(Boolean(isSubActive));
-
-  useEffect(() => {
-    if (isSubActive) {
-      setIsExpanded(true);
-    }
-  }, [isSubActive]);
+  const [expandedOverride, setExpandedOverride] = useState<{ pathname: string; expanded: boolean } | null>(null);
+  const isExpanded = expandedOverride?.pathname === pathname
+    ? expandedOverride.expanded
+    : Boolean(isSubActive);
 
   const handleClick = (e: React.MouseEvent) => {
     if (hasSubItems) {
       e.preventDefault();
-      setIsExpanded(!isExpanded);
+      setExpandedOverride({ pathname, expanded: !isExpanded });
     }
   };
 

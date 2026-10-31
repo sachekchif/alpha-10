@@ -597,7 +597,7 @@ function QuizManagementContent() {
                       value={opt.body}
                       onChange={(e) => handleOptionBodyChange(idx, e.target.value)}
                       placeholder={`Enter answer option ${opt.label}...`}
-                      className="flex-1 bg-transparent border-0 text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+                      className="flex-1 px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[#961A1C] focus:ring-1 focus:ring-[#961A1C] transition"
                     />
                     {options.length > 2 && (
                       <button

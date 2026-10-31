@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Dropdown, Drawer, MenuProps, Modal, Tag } from 'antd';
+import { maskBvn } from '@/lib/mask';
 import { 
   FileText, CheckCircle2, XCircle, Clock, Search, Filter, 
   MoreVertical, Eye, AlertTriangle, User, RefreshCw, Loader2, 
@@ -46,7 +47,85 @@ function CopyButton({ text, label }: { text?: string; label?: string }) {
   );
 }
 
-export interface NormalizedKycRecord {
+interface StatCardProps {
+  cardTitle: string;
+  value: string | number;
+  icon: React.ReactNode;
+  subText: string;
+}
+
+function StatCard({ cardTitle, value, icon, subText }: StatCardProps) {
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
+      {/* Unified Brand Color Accent Indicator on ALL Cards */}
+      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
+      <div className="flex items-center justify-between pl-2">
+        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
+          {cardTitle}
+        </span>
+        <span className="p-1 rounded bg-gray-50 dark:bg-gray-700 text-[#961A1C]">
+          {icon}
+        </span>
+      </div>
+      <div className="my-2 pl-2">
+        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
+          {value}
+        </h2>
+      </div>
+      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
+        <span className="truncate">{subText}</span>
+      </div>
+    </div>
+  );
+}
+
+function getKycStatusStyle(status?: string) {
+  const s = (status || '').toLowerCase();
+
+  // Active / Approved / Verified -> Emerald
+  if (s.includes('approv') || s.includes('activ') || s.includes('verif') || s.includes('success')) {
+    return {
+      gradient: 'from-emerald-500 to-teal-700',
+      border: 'border-emerald-400 dark:border-emerald-600',
+      dot: 'bg-emerald-500',
+      badgeClass: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800',
+      label: 'Approved',
+    };
+  }
+
+  // Rejected / Declined / Failed -> Rose / Red
+  if (s.includes('reject') || s.includes('declin') || s.includes('fail')) {
+    return {
+      gradient: 'from-rose-500 to-red-700',
+      border: 'border-rose-400 dark:border-rose-600',
+      dot: 'bg-rose-500',
+      badgeClass: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800',
+      label: 'Rejected',
+    };
+  }
+
+  // Suspended / Blocked -> Deep Red
+  if (s.includes('suspend') || s.includes('block')) {
+    return {
+      gradient: 'from-red-700 to-red-950',
+      border: 'border-red-400 dark:border-red-700',
+      dot: 'bg-red-600',
+      badgeClass: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800',
+      label: 'Suspended',
+    };
+  }
+
+  // Default: Pending / UnderReview / Submitted -> Amber / Orange
+  return {
+    gradient: 'from-amber-500 to-amber-700',
+    border: 'border-amber-400 dark:border-amber-600',
+    dot: 'bg-amber-500',
+    badgeClass: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800',
+    label: 'Pending',
+  };
+}
+
+interface NormalizedKycRecord {
   id: string;
   userId: string;
   customerId?: string;
@@ -60,6 +139,7 @@ export interface NormalizedKycRecord {
   bvn?: string;
   gender?: string;
   dateOfBirth?: string;
+  photoUrl?: string | null;
   address?: string;
   occupation?: string;
   employerName?: string;
@@ -139,6 +219,7 @@ export default function KycPage() {
           bvn: prof.bvn,
           gender: prof.gender,
           dateOfBirth: prof.dateOfBirth,
+          photoUrl: prof.photoUrl || null,
           address,
           occupation: k.occupation || k.employmentJobTitle || '—',
           employerName: k.employerName || '—',
@@ -175,6 +256,7 @@ export default function KycPage() {
         bvn: '—',
         gender: '—',
         dateOfBirth: '—',
+        photoUrl: null,
         address,
         occupation: k.occupation || k.employmentJobTitle || '—',
         employerName: k.employerName || '—',
@@ -203,6 +285,10 @@ export default function KycPage() {
   const totalQueueCount = normalizedRecords.length;
   const pendingCount = normalizedRecords.filter((r) => r.status.toLowerCase() === 'pending').length;
   const highTierCount = normalizedRecords.filter((r) => (r.kycLevel || 0) >= 40).length;
+  const approvedCount = normalizedRecords.filter((r) => {
+    const s = r.status.toLowerCase();
+    return s.includes('approv') || s.includes('activ') || s.includes('verif');
+  }).length;
 
   const filteredRequests = useMemo(() => {
     let result = normalizedRecords;
@@ -341,55 +427,32 @@ export default function KycPage() {
         </button>
       </div>
 
-      {/* KPI Cards Row (Matching Admin & Customer Hub Designs) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {/* Metric 1 */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold block">
-              Total In Queue
-            </span>
-            <p className="text-2xl font-bold text-gray-900 dark:text-white font-mono mt-1">
-              {totalQueueCount}
-            </p>
-            <p className="text-[11px] text-gray-500 mt-0.5">Submitted KYC requests</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
-            <FileText size={20} />
-          </div>
-        </div>
-
-        {/* Metric 2 */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold block">
-              Pending Review
-            </span>
-            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono mt-1">
-              {pendingCount}
-            </p>
-            <p className="text-[11px] text-gray-500 mt-0.5">Awaiting compliance verification</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
-            <Clock size={20} />
-          </div>
-        </div>
-
-        {/* Metric 3 */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold block">
-              Tier 40+ Submissions
-            </span>
-            <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 font-mono mt-1">
-              {highTierCount}
-            </p>
-            <p className="text-[11px] text-gray-500 mt-0.5">High-tier upgrade requests</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 flex items-center justify-center">
-            <ShieldCheck size={20} />
-          </div>
-        </div>
+      {/* Metrics Row (Updated Admin-Style Cards with Unified Brand Red Accent) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          cardTitle="Total In Queue"
+          value={totalQueueCount.toLocaleString()}
+          icon={<FileText size={16} />}
+          subText="All submitted KYC requests"
+        />
+        <StatCard
+          cardTitle="Pending Review"
+          value={pendingCount.toLocaleString()}
+          icon={<Clock size={16} />}
+          subText="Awaiting compliance verification"
+        />
+        <StatCard
+          cardTitle="High Tier (40+)"
+          value={highTierCount.toLocaleString()}
+          icon={<ShieldCheck size={16} />}
+          subText="Tier 40 and above requests"
+        />
+        <StatCard
+          cardTitle="Approved / Active"
+          value={approvedCount.toLocaleString()}
+          icon={<CheckCircle2 size={16} />}
+          subText="Verified customer profiles"
+        />
       </div>
 
       {/* Main Table Card (Site-Wide Spreadsheet Grid Design) */}
@@ -470,6 +533,7 @@ export default function KycPage() {
               ) : (
                 filteredRequests.map((record, idx) => {
                   const initials = `${record.firstName?.[0] || ''}${record.lastName?.[0] || ''}`.toUpperCase() || 'CU';
+                  const statusStyle = getKycStatusStyle(record.status);
 
                   return (
                     <tr
@@ -485,8 +549,25 @@ export default function KycPage() {
                       {/* Customer Profile */}
                       <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded bg-gradient-to-tr from-[#961A1C] to-[#500e10] flex items-center justify-center text-white text-xs font-mono font-bold shrink-0">
-                            {initials}
+                          {/* Profile Circle Styled by Status */}
+                          <div className="relative shrink-0">
+                            {record.photoUrl ? (
+                              <img
+                                src={record.photoUrl}
+                                alt={record.fullName}
+                                className={`w-9 h-9 rounded-full object-cover shrink-0 border-2 ${statusStyle.border} shadow-2xs`}
+                              />
+                            ) : (
+                              <div
+                                className={`w-9 h-9 rounded-full bg-gradient-to-tr ${statusStyle.gradient} text-white flex items-center justify-center text-xs font-mono font-bold shrink-0 shadow-2xs border-2 border-white dark:border-gray-900`}
+                              >
+                                {initials}
+                              </div>
+                            )}
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${statusStyle.dot}`}
+                              title={`Status: ${record.status}`}
+                            />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -522,8 +603,7 @@ export default function KycPage() {
                           </div>
                           {record.bvn && record.bvn !== '—' && (
                             <div className="text-[10px] text-gray-500 font-mono flex items-center gap-1">
-                              <span>BVN: <strong className="text-gray-700 dark:text-gray-300">{record.bvn}</strong></span>
-                              <CopyButton text={record.bvn} label="BVN" />
+                              <span>BVN: <strong className="text-gray-700 dark:text-gray-300">{maskBvn(record.bvn)}</strong></span>
                             </div>
                           )}
                           {record.identityDocExpiryDate && record.identityDocExpiryDate !== '—' && (
@@ -562,7 +642,7 @@ export default function KycPage() {
                       {/* Tier / Status */}
                       <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 text-center whitespace-nowrap">
                         <div className="flex flex-col items-center gap-1">
-                          <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                          <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold uppercase rounded ${statusStyle.badgeClass}`}>
                             {record.status}
                           </span>
                           {record.kycLevel ? (
@@ -622,20 +702,48 @@ export default function KycPage() {
       >
         {selectedRecord && (
           <div className="space-y-6 text-xs font-sans pb-10">
-            {/* Customer Identification Header */}
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                  {selectedRecord.fullName}
-                </h3>
-                {selectedRecord.username && (
-                  <p className="text-gray-400 font-mono text-xs">@{selectedRecord.username}</p>
-                )}
-              </div>
-              <span className="px-2.5 py-1 rounded text-xs font-mono font-semibold uppercase bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
-                {selectedRecord.status} (Tier {selectedRecord.kycLevel || 40})
-              </span>
-            </div>
+            {/* Customer Identification Header with Status Circle */}
+            {(() => {
+              const drawerStatusStyle = getKycStatusStyle(selectedRecord.status);
+              const drawerInitials = `${selectedRecord.firstName?.[0] || ''}${selectedRecord.lastName?.[0] || ''}`.toUpperCase() || 'CU';
+
+              return (
+                <div className="flex items-center gap-3 border-b border-gray-100 dark:border-gray-800 pb-4">
+                  <div className="relative shrink-0">
+                    {selectedRecord.photoUrl ? (
+                      <img
+                        src={selectedRecord.photoUrl}
+                        alt={selectedRecord.fullName}
+                        className={`w-12 h-12 rounded-full object-cover shrink-0 border-2 ${drawerStatusStyle.border} shadow-xs`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-12 h-12 rounded-full bg-gradient-to-tr ${drawerStatusStyle.gradient} text-white flex items-center justify-center text-sm font-mono font-bold shrink-0 shadow-xs border-2 border-white dark:border-gray-900`}
+                      >
+                        {drawerInitials}
+                      </div>
+                    )}
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${drawerStatusStyle.dot}`}
+                      title={`Status: ${selectedRecord.status}`}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-bold text-gray-900 dark:text-white truncate">
+                        {selectedRecord.fullName}
+                      </h3>
+                      <span className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-semibold uppercase ${drawerStatusStyle.badgeClass}`}>
+                        {selectedRecord.status} (Tier {selectedRecord.kycLevel || 40})
+                      </span>
+                    </div>
+                    {selectedRecord.username && (
+                      <p className="text-gray-400 font-mono text-xs mt-0.5">@{selectedRecord.username}</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Section 1: Personal Demographic Details (Unboxed key-value pairs) */}
             <div className="space-y-3">
@@ -662,8 +770,7 @@ export default function KycPage() {
                 <div>
                   <span className="text-gray-400 text-[11px] block">Bank Verification Number (BVN)</span>
                   <div className="flex items-center gap-1 mt-0.5 font-mono text-sm font-semibold text-gray-900 dark:text-white">
-                    <span>{selectedRecord.bvn || '—'}</span>
-                    <CopyButton text={selectedRecord.bvn} label="BVN" />
+                    <span>{maskBvn(selectedRecord.bvn) || '—'}</span>
                   </div>
                 </div>
                 <div>

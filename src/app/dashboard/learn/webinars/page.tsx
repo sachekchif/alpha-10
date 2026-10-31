@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   Video,
@@ -21,11 +20,11 @@ import {
   Play,
   MoreHorizontal,
   Copy,
-  Sparkles,
   Percent,
   Eye,
   LayoutGrid,
   List,
+  Upload,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -33,19 +32,38 @@ import {
   useCreateLearnWebinarMutation,
   useUpdateLearnWebinarMutation,
   useDeleteLearnWebinarMutation,
+  useUploadAdminFileMutation,
   LearnWebinar,
   CreateLearnWebinarRequest,
 } from '@/auth/services/adminApi';
 import { useToast } from '@/auth/components/ToastContainer';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
 
-function extractWebinars(data: any): LearnWebinar[] {
-  if (!data) return [];
-  const raw = data.data !== undefined ? data.data : data;
+function extractWebinars(data: unknown): LearnWebinar[] {
+  if (!data || typeof data !== 'object') return [];
+  const raw = 'data' in data ? data.data : data;
   if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.data)) return raw.data;
+  if (raw && typeof raw === 'object') {
+    const items = 'items' in raw ? raw.items : undefined;
+    if (Array.isArray(items)) return items;
+    const nestedData = 'data' in raw ? raw.data : undefined;
+    if (Array.isArray(nestedData)) return nestedData;
+  }
   return [];
+}
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && 'data' in error) {
+    const data = error.data;
+    if (data && typeof data === 'object') {
+      const record = data as Record<string, unknown>;
+      for (const key of ['statusMessage', 'message', 'title', 'detail']) {
+        const value = record[key];
+        if (typeof value === 'string') return value;
+      }
+    }
+  }
+  return fallback;
 }
 
 const emptyWebinarForm = (): CreateLearnWebinarRequest => ({
@@ -88,6 +106,8 @@ function WebinarsManagementContent() {
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit' | null>(null);
   const [selectedWebinar, setSelectedWebinar] = useState<LearnWebinar | null>(null);
   const [form, setForm] = useState<CreateLearnWebinarRequest>(emptyWebinarForm());
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // View details drawer state
@@ -104,8 +124,15 @@ function WebinarsManagementContent() {
   const [createWebinar, { isLoading: isCreating }] = useCreateLearnWebinarMutation();
   const [updateWebinar, { isLoading: isUpdating }] = useUpdateLearnWebinarMutation();
   const [deleteWebinar, { isLoading: isDeleting }] = useDeleteLearnWebinarMutation();
+  const [uploadAdminFile, { isLoading: isUploading }] = useUploadAdminFileMutation();
 
   const webinars = useMemo(() => extractWebinars(data), [data]);
+
+  useEffect(() => {
+    return () => {
+      if (coverPreview?.startsWith('blob:')) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
 
   const filteredWebinars = useMemo(() => {
     return webinars.filter((w) => {
@@ -137,16 +164,11 @@ function WebinarsManagementContent() {
     if (!webinars.length) return '0.0%';
     return ((activeCount / webinars.length) * 100).toFixed(1) + '%';
   }, [webinars.length, activeCount]);
-  const readyCount = useMemo(() => webinars.filter((w) => w.videoUrl && w.videoUrl.trim() !== '').length, [webinars]);
-  const avgDuration = useMemo(() => {
-    if (!webinars.length) return 0;
-    const total = webinars.reduce((acc, w) => acc + (w.durationMinutes || 0), 0);
-    return Math.round(total / webinars.length);
-  }, [webinars]);
-
   // Handlers
   const handleOpenCreate = () => {
     setSelectedWebinar(null);
+    setCoverFile(null);
+    setCoverPreview(null);
     setForm({
       code: '',
       title: '',
@@ -161,6 +183,8 @@ function WebinarsManagementContent() {
 
   const handleOpenEdit = (webinar: LearnWebinar) => {
     setSelectedWebinar(webinar);
+    setCoverFile(null);
+    setCoverPreview(null);
     setForm({
       code: webinar.code || '',
       title: webinar.title || '',
@@ -194,18 +218,66 @@ function WebinarsManagementContent() {
 
     try {
       if (drawerMode === 'create') {
-        await createWebinar(form).unwrap();
-        toast.success(`Webinar "${form.title}" created successfully.`, 'Webinar Created');
+        const created = await createWebinar(form).unwrap();
+        const webinarId = created.data?.id;
+        if (coverFile && !webinarId) {
+          toast.error('The webinar was created, but the API did not return its ID, so the cover image could not be attached.', 'Image Not Uploaded');
+          setDrawerMode(null);
+          setCoverFile(null);
+          setCoverPreview(null);
+          refetch();
+          return;
+        }
+        if (coverFile && webinarId && !(await uploadWebinarCover(webinarId, coverFile))) return;
       } else if (drawerMode === 'edit' && selectedWebinar) {
         await updateWebinar({ id: selectedWebinar.id, body: form }).unwrap();
-        toast.success(`Webinar "${form.title}" updated successfully.`, 'Webinar Updated');
+        if (coverFile && !(await uploadWebinarCover(selectedWebinar.id, coverFile))) return;
       }
+      toast.success(`Webinar "${form.title}" saved successfully.`, 'Webinar Saved');
       setDrawerMode(null);
+      setCoverFile(null);
+      setCoverPreview(null);
       refetch();
-    } catch (err: any) {
-      const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'Failed to save webinar.';
-      toast.error(msg, 'Save Failed');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to save webinar.'), 'Save Failed');
     }
+  };
+
+  async function uploadWebinarCover(webinarId: string, file: File): Promise<boolean> {
+    try {
+      await uploadAdminFile({ file, webinarId }).unwrap();
+      return true;
+    } catch (error) {
+      let reason = 'The upload request failed.';
+      if (error instanceof Error) {
+        reason = error.message;
+      } else if (error && typeof error === 'object' && 'data' in error) {
+        const errorData = error.data;
+        if (errorData && typeof errorData === 'object' && 'statusMessage' in errorData && typeof errorData.statusMessage === 'string') {
+          reason = errorData.statusMessage;
+        }
+      }
+      toast.error(`The webinar was saved, but its cover image was not attached. ${reason}`, 'Image Upload Failed');
+      setDrawerMode(null);
+      setCoverFile(null);
+      setCoverPreview(null);
+      refetch();
+      return false;
+    }
+  }
+
+  const handleCoverFileSelect = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file for the webinar cover.', 'Unsupported File');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('The cover image must be 5 MB or smaller.', 'File Too Large');
+      return;
+    }
+    setCoverFile(file);
+    setCoverPreview(URL.createObjectURL(file));
   };
 
   const handleToggleActive = async (webinar: LearnWebinar) => {
@@ -226,8 +298,8 @@ function WebinarsManagementContent() {
         'Status Updated'
       );
       refetch();
-    } catch (err: any) {
-      toast.error('Failed to update webinar status.', 'Update Error');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to update webinar status.'), 'Update Error');
     }
   };
 
@@ -238,9 +310,8 @@ function WebinarsManagementContent() {
       toast.success(`Webinar "${deleteTarget.title}" deleted.`, 'Webinar Deleted');
       setDeleteTarget(null);
       refetch();
-    } catch (err: any) {
-      const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'Failed to delete webinar.';
-      toast.error(msg, 'Delete Failed');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to delete webinar.'), 'Delete Failed');
     }
   };
 
@@ -396,8 +467,7 @@ function WebinarsManagementContent() {
                   Failed to load webinars
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {(error as any)?.data?.statusMessage ||
-                    'An error occurred while fetching video webinar records.'}
+                  {getApiErrorMessage(error, 'An error occurred while fetching video webinar records.')}
                 </p>
               </div>
               <button
@@ -439,11 +509,10 @@ function WebinarsManagementContent() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {paginatedWebinars.map((webinar, idx) => (
+                  {paginatedWebinars.map((webinar) => (
                     <WebinarCard
                       key={webinar.id}
                       webinar={webinar}
-                      index={(pageNumber - 1) * PAGE_SIZE + idx}
                       onView={() => setViewWebinar(webinar)}
                       onPreview={() => setPreviewWebinar(webinar)}
                       onEdit={() => handleOpenEdit(webinar)}
@@ -556,7 +625,11 @@ function WebinarsManagementContent() {
       {/* ── Create / Edit Drawer ──────────────────────────────────────────── */}
       <Drawer
         open={Boolean(drawerMode)}
-        onClose={() => setDrawerMode(null)}
+        onClose={() => {
+          setDrawerMode(null);
+          setCoverFile(null);
+          setCoverPreview(null);
+        }}
         size={480}
         destroyOnClose
         maskClosable={false}
@@ -659,6 +732,36 @@ function WebinarsManagementContent() {
               </div>
             </div>
 
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                Webinar Cover Image (Optional)
+              </label>
+              {coverPreview && (
+                <div
+                  role="img"
+                  aria-label="Selected webinar cover preview"
+                  className="mb-2 h-36 w-full rounded-md border border-gray-200 bg-cover bg-center"
+                  style={{ backgroundImage: `url("${coverPreview}")` }}
+                />
+              )}
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-3 py-4 text-xs text-gray-600 hover:border-[#961A1C]">
+                <Upload size={15} />
+                <span>{coverFile ? coverFile.name : 'Choose an image, up to 5 MB'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    handleCoverFileSelect(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              <p className="mt-1 text-[11px] text-gray-500">
+                The image is uploaded and associated with this webinar when you save.
+              </p>
+            </div>
+
             <div className="p-3 rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40">
               <div className="flex items-center justify-between">
                 <div>
@@ -680,10 +783,10 @@ function WebinarsManagementContent() {
           <div className="sticky bottom-0 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 pt-3">
             <button
               type="submit"
-              disabled={isCreating || isUpdating}
+              disabled={isCreating || isUpdating || isUploading}
               className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {isCreating || isUpdating ? (
+              {isCreating || isUpdating || isUploading ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <Check size={14} />
@@ -781,7 +884,7 @@ function WebinarsManagementContent() {
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Delete Webinar</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Are you sure you want to delete{' '}
-            <strong className="text-gray-800 dark:text-gray-200">"{deleteTarget?.title}"</strong>?
+            <strong className="text-gray-800 dark:text-gray-200">&quot;{deleteTarget?.title}&quot;</strong>?
           </p>
           <div className="flex items-center justify-center gap-2 mt-4">
             <button
@@ -979,7 +1082,6 @@ function WebinarRow({
 // ─── Webinar Card Component (Used for Cards View) ─────────────────────────────
 function WebinarCard({
   webinar,
-  index,
   onView,
   onPreview,
   onEdit,
@@ -987,7 +1089,6 @@ function WebinarCard({
   onToggle,
 }: {
   webinar: LearnWebinar;
-  index: number;
   onView: () => void;
   onPreview: () => void;
   onEdit: () => void;

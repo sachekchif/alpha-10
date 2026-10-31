@@ -15,6 +15,107 @@ export interface ApiResponse<T = unknown> {
   data?: T;
 }
 
+export type AdminDashboardPeriod = 'today' | 'week' | 'month' | 'custom';
+export type AdminDashboardSegment = 'all' | 'retail' | 'corporate';
+
+export interface AdminDashboardOverview {
+  period: AdminDashboardPeriod;
+  segment: AdminDashboardSegment;
+  customers: {
+    total: number;
+    active: number;
+    pending: number;
+    suspended: number;
+  };
+  transactions: {
+    totalCount: number;
+    successfulCount: number;
+    pendingCount: number;
+    failedCount: number;
+    totalValue: number;
+  };
+  cashflow: {
+    inflow: number;
+    outflow: number;
+    net: number;
+    currency: string;
+  };
+  previousPeriod?: {
+    customerCountChangePercent?: number;
+    transactionCountChangePercent?: number;
+    totalValueChangePercent?: number;
+  };
+}
+
+export interface AdminTransactionFlowPoint {
+  timestamp: string;
+  inflow: number;
+  outflow: number;
+}
+
+export interface AdminTransactionFlow {
+  points: AdminTransactionFlowPoint[];
+  currency: string;
+  totals: {
+    inflow: number;
+    outflow: number;
+    net: number;
+  };
+}
+
+export interface AdminTransaction {
+  id: string;
+  segment: string;
+  transactionRef?: string;
+  customerId?: string;
+  customerName?: string;
+  accountNumber?: string;
+  counterparty?: string;
+  type: string;
+  status: string;
+  amount: number;
+  currency?: string;
+  createdAt: string;
+  failureReason?: string;
+}
+
+export interface AdminTransactionsResponse {
+  items: AdminTransaction[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminTransactionsFilter {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  segment?: AdminDashboardSegment;
+  type?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  minAmount?: number;
+  maxAmount?: number;
+  sortBy?: string;
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminTransactionFlowFilter {
+  from: string;
+  to: string;
+  interval: 'hour' | 'day' | 'week' | 'month';
+  segment: AdminDashboardSegment;
+}
+
+export interface AdminUploadResult {
+  url?: string;
+}
+
+export type AdminUploadRequest =
+  | { file: File; articleId: string; webinarId?: never }
+  | { file: File; webinarId: string; articleId?: never };
+
 // ─── Admin Users ─────────────────────────────────────────────────────────────
 export interface AdminUser {
   id: string;
@@ -329,17 +430,31 @@ export interface CreateLearnWebinarRequest {
 // ─── Support Management ──────────────────────────────────────────────────────
 export interface SupportCase {
   id: string;
+  caseNumber?: string;
   ticketNumber?: string;
+  category?: string;
   subject: string;
   customerName?: string;
   customerEmail?: string;
-  priority: 'Low' | 'Medium' | 'High' | 'Critical';
-  status: 'Open' | 'Pending' | 'Escalated' | 'Resolved' | 'WaitingOnUs' | 'WaitingOnCustomer';
+  priority?: 'Low' | 'Medium' | 'High' | 'Critical';
+  status?: SupportCaseStatus;
+  assignedAdminUserId?: string;
   assignedTo?: string;
   categoryCode?: string;
   categoryName?: string;
+  isOverdue?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type SupportCaseStatus = 'Open' | 'WaitingOnUs' | 'WaitingOnYou' | 'Resolved';
+
+export interface SupportCaseNote {
+  id: string;
+  author: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
 }
 
 export interface WalletTransaction {
@@ -352,19 +467,31 @@ export interface WalletTransaction {
 
 export interface SupportCaseDetails extends SupportCase {
   customerWallet?: {
-    accountNumber: string;
-    balance: number;
-    currency: string;
-    tier: string;
+    accountNumber?: string;
+    balance?: number;
+    currency?: string;
+    tier?: string;
   };
   recentTransactions?: WalletTransaction[];
-  notes?: Array<{
-    id: string;
-    author: string;
-    note: string;
-    isCustomerVisible: boolean;
-    createdAt: string;
-  }>;
+  notes?: SupportCaseNote[];
+}
+
+export interface SupportCaseDetailResponse {
+  case: SupportCaseDetails;
+  customer?: {
+    fullName?: string;
+    email?: string;
+    phoneNumber?: string;
+    customerId?: string;
+    bvnLast4?: string;
+  };
+  wallet?: {
+    walletNumber?: string;
+    balance?: number;
+    currency?: string;
+    tier?: string;
+  };
+  recentTransactions?: WalletTransaction[];
 }
 
 export interface SupportCategory {
@@ -388,16 +515,16 @@ export interface SupportMacro {
 }
 
 export interface AssignSupportCaseRequest {
-  assignedToUserEmail?: string;
+  adminUserId: string | null;
 }
 
 export interface AddSupportNoteRequest {
-  note: string;
-  isCustomerVisible?: boolean;
+  body: string;
+  isInternal: boolean;
 }
 
 export interface UpdateSupportCaseStatusRequest {
-  status: 'Open' | 'WaitingOnUs' | 'WaitingOnCustomer' | 'Resolved' | 'Escalated';
+  status: SupportCaseStatus;
 }
 
 export interface UpsertSupportCategoryRequest {
@@ -428,11 +555,12 @@ export const adminApi = createApi({
           headers.set('authorization', `Bearer ${token}`);
         }
       }
-      headers.set('Content-Type', 'application/json');
       return headers;
     },
   }),
   tagTypes: [
+    'AdminDashboard',
+    'AdminTransactions',
     'AdminUsers',
     'AdminUser',
     'AuditTrail',
@@ -454,6 +582,62 @@ export const adminApi = createApi({
     'SupportMacros',
   ],
   endpoints: (builder) => ({
+    // ── General dashboard and ledger ────────────────────────────────────────
+    getAdminDashboardOverview: builder.query<
+      ApiResponse<AdminDashboardOverview>,
+      { period: AdminDashboardPeriod; segment: AdminDashboardSegment; from?: string; to?: string }
+    >({
+      query: ({ period, segment, from, to }) => {
+        const params = new URLSearchParams({ period, segment });
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        return `/admin/dashboard/overview?${params.toString()}`;
+      },
+      providesTags: ['AdminDashboard'],
+    }),
+
+    getAdminTransactionFlow: builder.query<
+      ApiResponse<AdminTransactionFlow>,
+      AdminTransactionFlowFilter
+    >({
+      query: ({ from, to, interval, segment }) => {
+        const params = new URLSearchParams({ from, to, interval, segment });
+        return `/admin/dashboard/transaction-flow?${params.toString()}`;
+      },
+      providesTags: ['AdminDashboard'],
+    }),
+
+    getAdminTransactions: builder.query<ApiResponse<AdminTransactionsResponse>, AdminTransactionsFilter>({
+      query: (filter = {}) => {
+        const params = new URLSearchParams();
+        Object.entries(filter).forEach(([key, value]) => {
+          if (value !== undefined && value !== '') params.set(key, String(value));
+        });
+        return `/admin/transactions?${params.toString()}`;
+      },
+      providesTags: ['AdminTransactions'],
+    }),
+
+    getAdminTransactionById: builder.query<ApiResponse<AdminTransaction>, string>({
+      query: (id) => `/admin/transactions/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'AdminTransactions', id }],
+    }),
+
+    uploadAdminFile: builder.mutation<ApiResponse<AdminUploadResult>, AdminUploadRequest>({
+      query: ({ file, articleId, webinarId }) => {
+        const body = new FormData();
+        body.append('file', file);
+        if (articleId) body.append('articleId', articleId);
+        if (webinarId) body.append('webinarId', webinarId);
+        return {
+          url: '/admin/uploads',
+          method: 'POST',
+          body,
+        };
+      },
+      invalidatesTags: ['LearnArticles', 'LearnWebinars'],
+    }),
+
     // ── Admin Users ──────────────────────────────────────────────────────────
     getAdminUsers: builder.query<
       ApiResponse<AdminUsersResponse>,
@@ -461,10 +645,10 @@ export const adminApi = createApi({
     >({
       query: ({ pageNumber = 1, pageSize = 20, role } = {}) => {
         const params = new URLSearchParams({
-          pageNumber: String(pageNumber),
+          page: String(pageNumber),
           pageSize: String(pageSize),
         });
-        if (role && role !== 'All') params.append('role', role);
+        if (role && role !== 'All') params.append('Role', role);
         return `/admin/users?${params.toString()}`;
       },
       providesTags: ['AdminUsers'],
@@ -875,21 +1059,30 @@ export const adminApi = createApi({
     // ── Support Management ──────────────────────────────────────────────────
     getSupportCases: builder.query<
       ApiResponse<{ items?: SupportCase[]; data?: SupportCase[]; totalCount?: number }>,
-      { pageNumber?: number; pageSize?: number; status?: string; search?: string }
+      {
+        page?: number;
+        pageSize?: number;
+        status?: SupportCaseStatus;
+        search?: string;
+        assignedAdminUserId?: string;
+        overdueOnly?: boolean;
+      }
     >({
-      query: ({ pageNumber = 1, pageSize = 20, status, search } = {}) => {
+      query: ({ page = 1, pageSize = 20, status, search, assignedAdminUserId, overdueOnly } = {}) => {
         const params = new URLSearchParams({
-          pageNumber: String(pageNumber),
+          page: String(page),
           pageSize: String(pageSize),
         });
         if (status) params.append('status', status);
         if (search) params.append('search', search);
+        if (assignedAdminUserId) params.append('assignedAdminUserId', assignedAdminUserId);
+        if (overdueOnly) params.append('overdueOnly', 'true');
         return `/admin/support/cases?${params.toString()}`;
       },
       providesTags: ['SupportCases'],
     }),
 
-    getSupportCaseById: builder.query<ApiResponse<SupportCaseDetails>, string>({
+    getSupportCaseById: builder.query<ApiResponse<SupportCaseDetailResponse>, string>({
       query: (id) => `/admin/support/cases/${id}`,
       providesTags: (_result, _error, id) => [{ type: 'SupportCase', id }],
     }),
@@ -973,6 +1166,12 @@ export const adminApi = createApi({
 });
 
 export const {
+  // General dashboard and ledger
+  useGetAdminDashboardOverviewQuery,
+  useGetAdminTransactionFlowQuery,
+  useGetAdminTransactionsQuery,
+  useGetAdminTransactionByIdQuery,
+  useUploadAdminFileMutation,
   // Admin Users
   useGetAdminUsersQuery,
   useGetAdminUserQuery,

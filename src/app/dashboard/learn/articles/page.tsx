@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   FileText,
@@ -20,8 +19,6 @@ import {
   Clock,
   Image as ImageIcon,
   Video as VideoIcon,
-  BookOpen,
-  Sparkles,
   MoreHorizontal,
   Copy,
   Check,
@@ -37,6 +34,7 @@ import {
   useCreateLearnArticleMutation,
   useUpdateLearnArticleMutation,
   useDeleteLearnArticleMutation,
+  useUploadAdminFileMutation,
   LearnArticle,
   CreateLearnArticleRequest,
   LearnTopic,
@@ -44,13 +42,31 @@ import {
 import { useToast } from '@/auth/components/ToastContainer';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
 
-function extractData<T>(res: any): T[] {
-  if (!res) return [];
-  const raw = res.data !== undefined ? res.data : res;
+function extractData<T>(res: unknown): T[] {
+  if (!res || typeof res !== 'object') return [];
+  const raw = 'data' in res ? res.data : res;
   if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.data)) return raw.data;
+  if (raw && typeof raw === 'object') {
+    const items = 'items' in raw ? raw.items : undefined;
+    if (Array.isArray(items)) return items;
+    const nestedData = 'data' in raw ? raw.data : undefined;
+    if (Array.isArray(nestedData)) return nestedData;
+  }
   return [];
+}
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && 'data' in error) {
+    const data = error.data;
+    if (data && typeof data === 'object') {
+      const record = data as Record<string, unknown>;
+      for (const key of ['statusMessage', 'message', 'title', 'detail']) {
+        const value = record[key];
+        if (typeof value === 'string') return value;
+      }
+    }
+  }
+  return fallback;
 }
 
 const emptyArticleForm = (): CreateLearnArticleRequest => ({
@@ -105,6 +121,7 @@ function ArticlesManagementContent() {
   const [selectedArticle, setSelectedArticle] = useState<LearnArticle | null>(null);
   const [form, setForm] = useState<CreateLearnArticleRequest>(emptyArticleForm());
   const [coverImagePreview, setCoverImagePreview] = useState<string | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // View detail drawer state (stores article ID to call getLearnArticleById API)
@@ -120,6 +137,13 @@ function ArticlesManagementContent() {
   const [createArticle, { isLoading: isCreating }] = useCreateLearnArticleMutation();
   const [updateArticle, { isLoading: isUpdating }] = useUpdateLearnArticleMutation();
   const [deleteArticle, { isLoading: isDeleting }] = useDeleteLearnArticleMutation();
+  const [uploadAdminFile, { isLoading: isUploading }] = useUploadAdminFileMutation();
+
+  useEffect(() => {
+    return () => {
+      if (coverImagePreview?.startsWith('blob:')) URL.revokeObjectURL(coverImagePreview);
+    };
+  }, [coverImagePreview]);
 
   const articles = useMemo(() => extractData<LearnArticle>(articlesData), [articlesData]);
   const topics = useMemo(() => extractData<LearnTopic>(topicsData), [topicsData]);
@@ -166,6 +190,21 @@ function ArticlesManagementContent() {
     return filteredArticles.slice(start, start + PAGE_SIZE);
   }, [filteredArticles, pageNumber, PAGE_SIZE]);
 
+  const handleCoverFileSelect = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file for the article cover.', 'Unsupported File');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('The cover image must be 5 MB or smaller.', 'File Too Large');
+      return;
+    }
+    setCoverFile(file);
+    setCoverImagePreview(URL.createObjectURL(file));
+    setForm((previous) => ({ ...previous, mediaType: 'Image' }));
+  };
+
   // Handlers
   const handleOpenCreate = () => {
     setSelectedArticle(null);
@@ -175,6 +214,7 @@ function ArticlesManagementContent() {
       displayOrder: (articles.length || 0) + 1,
     });
     setCoverImagePreview(null);
+    setCoverFile(null);
     setFormErrors({});
     setDrawerMode('create');
   };
@@ -197,6 +237,7 @@ function ArticlesManagementContent() {
       isActive: article.isActive ?? true,
     });
     setCoverImagePreview(article.mediaUrl || null);
+    setCoverFile(null);
     setFormErrors({});
     setDrawerMode('edit');
   };
@@ -216,36 +257,91 @@ function ArticlesManagementContent() {
     if (!validateForm()) return;
 
     const generatedCode =
-      form.code ||
+      form.code.trim() ||
       form.title
         .toLowerCase()
         .trim()
         .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '') ||
-      `art_${Date.now()}`;
+        .replace(/^_+|_+$/g, '');
+    if (!generatedCode) {
+      setFormErrors((previous) => ({ ...previous, code: 'Enter a code or use a title containing letters or numbers.' }));
+      return;
+    }
 
     const payload: CreateLearnArticleRequest = {
       ...form,
       code: generatedCode,
-      mediaType: coverImagePreview ? 'Image' : 'None',
-      mediaUrl: coverImagePreview || '',
+      mediaType: coverFile ? 'None' : form.mediaType,
+      mediaUrl: coverFile ? '' : form.mediaUrl || '',
     };
 
     try {
       if (drawerMode === 'create') {
-        await createArticle(payload).unwrap();
-        toast.success(`Article "${form.title}" created successfully.`, 'Article Created');
+        const created = await createArticle(payload).unwrap();
+        const articleId = created.data?.id;
+        if (coverFile && !articleId) {
+          toast.error('The article was created, but the API did not return its ID, so the cover image could not be attached.', 'Image Not Uploaded');
+          setDrawerMode(null);
+          setCoverFile(null);
+          setCoverImagePreview(null);
+          refetch();
+          return;
+        }
+        if (coverFile && articleId) {
+          if (!(await uploadArticleCover(articleId, coverFile, payload))) return;
+        }
       } else if (drawerMode === 'edit' && selectedArticle) {
-        await updateArticle({ id: selectedArticle.id, body: payload }).unwrap();
-        toast.success(`Article "${form.title}" updated successfully.`, 'Article Updated');
+        if (coverFile) {
+          if (!(await uploadArticleCover(selectedArticle.id, coverFile, payload))) return;
+        } else {
+          await updateArticle({ id: selectedArticle.id, body: payload }).unwrap();
+        }
       }
+      toast.success(`Article "${form.title}" saved successfully.`, 'Article Saved');
       setDrawerMode(null);
+      setCoverFile(null);
+      setCoverImagePreview(null);
       refetch();
-    } catch (err: any) {
-      const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'An error occurred while saving article.';
-      toast.error(msg, 'Save Failed');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'An error occurred while saving article.'), 'Save Failed');
+      refetch();
     }
   };
+
+  async function uploadArticleCover(
+    articleId: string,
+    file: File,
+    payload: CreateLearnArticleRequest,
+  ): Promise<boolean> {
+    try {
+      const uploaded = await uploadAdminFile({ file, articleId }).unwrap();
+      const mediaUrl = uploaded.data?.url;
+      if (!mediaUrl) {
+        throw new Error('The upload API response did not include data.url.');
+      }
+      await updateArticle({
+        id: articleId,
+        body: { ...payload, mediaType: 'Image', mediaUrl },
+      }).unwrap();
+      return true;
+    } catch (error) {
+      let reason = 'The upload request failed.';
+      if (error instanceof Error) {
+        reason = error.message;
+      } else if (error && typeof error === 'object' && 'data' in error) {
+        const data = error.data;
+        if (data && typeof data === 'object' && 'statusMessage' in data && typeof data.statusMessage === 'string') {
+          reason = data.statusMessage;
+        }
+      }
+      toast.error(`The article was saved, but the cover image was not attached. ${reason}`, 'Image Upload Failed');
+      setDrawerMode(null);
+      setCoverFile(null);
+      setCoverImagePreview(null);
+      refetch();
+      return false;
+    }
+  }
 
   const handleToggleActive = async (article: LearnArticle) => {
     try {
@@ -272,8 +368,8 @@ function ArticlesManagementContent() {
         'Status Updated'
       );
       refetch();
-    } catch (err: any) {
-      toast.error('Failed to update article status.', 'Update Error');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to update article status.'), 'Update Error');
     }
   };
 
@@ -284,9 +380,8 @@ function ArticlesManagementContent() {
       toast.success(`Article "${deleteTarget.title}" deleted successfully.`, 'Article Deleted');
       setDeleteTarget(null);
       refetch();
-    } catch (err: any) {
-      const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'Failed to delete article.';
-      toast.error(msg, 'Delete Error');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to delete article.'), 'Delete Error');
     }
   };
 
@@ -448,8 +543,7 @@ function ArticlesManagementContent() {
                   Failed to load articles
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {(error as any)?.data?.statusMessage ||
-                    'An error occurred while fetching article data.'}
+                  {getApiErrorMessage(error, 'An error occurred while fetching article data.')}
                 </p>
               </div>
               <button
@@ -564,7 +658,11 @@ function ArticlesManagementContent() {
       {/* ── Create / Edit Drawer ──────────────────────────────────────────── */}
       <Drawer
         open={Boolean(drawerMode)}
-        onClose={() => setDrawerMode(null)}
+        onClose={() => {
+          setDrawerMode(null);
+          setCoverFile(null);
+          setCoverImagePreview(null);
+        }}
         size={560}
         destroyOnClose
         maskClosable={false}
@@ -729,12 +827,8 @@ function ArticlesManagementContent() {
                         accept="image/*"
                         className="hidden"
                         onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            const url = URL.createObjectURL(file);
-                            setCoverImagePreview(url);
-                            setForm((prev) => ({ ...prev, mediaType: 'Image', mediaUrl: url }));
-                          }
+                          handleCoverFileSelect(e.target.files?.[0]);
+                          e.target.value = '';
                         }}
                       />
                     </label>
@@ -742,6 +836,7 @@ function ArticlesManagementContent() {
                       type="button"
                       onClick={() => {
                         setCoverImagePreview(null);
+                        setCoverFile(null);
                         setForm((prev) => ({ ...prev, mediaType: 'None', mediaUrl: '' }));
                       }}
                       className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition shadow-xs cursor-pointer flex items-center gap-1.5"
@@ -767,12 +862,8 @@ function ArticlesManagementContent() {
                     accept="image/*"
                     className="hidden"
                     onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        const url = URL.createObjectURL(file);
-                        setCoverImagePreview(url);
-                        setForm((prev) => ({ ...prev, mediaType: 'Image', mediaUrl: url }));
-                      }
+                      handleCoverFileSelect(e.target.files?.[0]);
+                      e.target.value = '';
                     }}
                   />
                 </label>
@@ -800,10 +891,10 @@ function ArticlesManagementContent() {
           <div className="sticky bottom-0 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 pt-3">
             <button
               type="submit"
-              disabled={isCreating || isUpdating}
+              disabled={isCreating || isUpdating || isUploading}
               className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {isCreating || isUpdating ? (
+              {isCreating || isUpdating || isUploading ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <Check size={14} />
@@ -843,7 +934,7 @@ function ArticlesManagementContent() {
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Delete Article</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Are you sure you want to delete{' '}
-            <strong className="text-gray-800 dark:text-gray-200">"{deleteTarget?.title}"</strong>?
+            <strong className="text-gray-800 dark:text-gray-200">&quot;{deleteTarget?.title}&quot;</strong>?
             This will permanently remove it from the investor curriculum.
           </p>
           <div className="flex items-center justify-center gap-2 mt-4">
@@ -1129,9 +1220,7 @@ function ArticleDetailsDrawer({
             Failed to load article details
           </h4>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            {(error as any)?.data?.statusMessage ||
-              (error as any)?.data?.message ||
-              'An error occurred while fetching the article record from the API.'}
+            {getApiErrorMessage(error, 'An error occurred while fetching the article record from the API.')}
           </p>
           <button
             onClick={() => refetch()}

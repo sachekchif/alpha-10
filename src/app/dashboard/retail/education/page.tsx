@@ -299,10 +299,10 @@ function InvestmentEducationContent() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
           <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Investment Education Modules
+            Investment Overview
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            LMS content modules and risk parameters for retail investor guidance
+            Pre-investment summaries shown in the app, with risk parameters for retail investors
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -318,7 +318,7 @@ function InvestmentEducationContent() {
             onClick={openCreate}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-sm transition cursor-pointer"
           >
-            <Plus size={14} /> Add Module
+            <Plus size={14} /> Add Overview
           </button>
         </div>
       </div>
@@ -330,7 +330,7 @@ function InvestmentEducationContent() {
           value={isFetching ? '—' : String(totalCount)}
           topText="Total"
           icon={<FileText size={14} className="text-gray-400 shrink-0" />}
-          subText="All educational modules"
+          subText="All investment overviews"
         />
         <StatCard
           cardTitle="Active"
@@ -351,7 +351,7 @@ function InvestmentEducationContent() {
           value={isFetching ? '—' : userPercentage}
           topText="User Percentage"
           icon={<Percent size={14} className="text-[#961A1C] shrink-0" />}
-          subText="Curriculum availability rate"
+          subText="Overview availability rate"
         />
       </div>
 
@@ -379,7 +379,7 @@ function InvestmentEducationContent() {
             onChange={(val) => { setTypeFilter(val); setPageNumber(1); }}
             className="w-36 text-xs"
             options={[
-              { value: 'All', label: 'All Modules' },
+              { value: 'All', label: 'All Overviews' },
               ...EDUCATION_TYPES.map((t) => ({ value: t.value, label: t.label })),
             ]}
           />
@@ -437,7 +437,7 @@ function InvestmentEducationContent() {
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">
                   {(error as any)?.status === 401 || (error as any)?.data?.statusCode === 401
                     ? 'Permission Denied (HTTP 401)'
-                    : 'Failed to load education modules'}
+                    : 'Failed to load investment overviews'}
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {(error as any)?.data?.statusMessage ||
@@ -539,7 +539,7 @@ function InvestmentEducationContent() {
             <div className="flex items-center gap-3">
               <div>
                 <h3 className="text-md font-semibold text-gray-900 dark:text-white">
-                  {drawerMode === 'create' ? 'Add New Education Module' : 'Edit Education Module'}
+                  {drawerMode === 'create' ? 'Add Investment Overview' : 'Edit Investment Overview'}
                 </h3>
               </div>
             </div>
@@ -614,7 +614,7 @@ function InvestmentEducationContent() {
                 type="text"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="Module Title (e.g. Understanding Mutual Funds)"
+                placeholder="Title (e.g. Understanding Mutual Funds)"
                 className={`w-full text-xl sm:text-2xl font-bold bg-transparent text-gray-900 dark:text-white border-b-2 border-dashed focus:border-solid border-gray-300 dark:border-gray-700 py-1.5 focus:border-[#961A1C] outline-none transition placeholder:text-gray-300 dark:placeholder:text-gray-600 ${formErrors.title ? 'border-red-500' : ''
                   }`}
               />
@@ -775,7 +775,7 @@ function InvestmentEducationContent() {
               <div className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                 <div className="pr-3">
                   <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                    Would the user need capital to understand this lecture?
+                    Would the user need capital for this investment?
                   </p>
                   <p className="text-[10px] text-gray-400 mt-0.5">Capital Guaranteed</p>
                 </div>
@@ -789,7 +789,7 @@ function InvestmentEducationContent() {
               <div className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                 <div className="pr-3">
                   <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                    The customer would get ROI after taking this lecture
+                    Does the user get an assured ROI?
                   </p>
                   <p className="text-[10px] text-gray-400 mt-0.5">Returns Guaranteed</p>
                 </div>
@@ -822,7 +822,7 @@ function InvestmentEducationContent() {
                     Active
                   </span>
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300 mt-0.5">
-                    Retail users can now have access to this lecture
+                    Retail users can now see this investment overview
                   </p>
                 </div>
                 <Switch
@@ -845,7 +845,7 @@ function InvestmentEducationContent() {
               ) : (
                 <Check size={16} />
               )}
-              <span>{drawerMode === 'create' ? 'Publish Course' : 'Save Changes'}</span>
+              <span>{drawerMode === 'create' ? 'Publish Overview' : 'Save Changes'}</span>
             </button>
           </div>
         </form>
@@ -867,7 +867,7 @@ function InvestmentEducationContent() {
               <Trash2 size={24} />
             </div>
           </div>
-          <h3 className="text-base font-bold text-center text-gray-900 dark:text-white mb-2">Delete Module</h3>
+          <h3 className="text-base font-bold text-center text-gray-900 dark:text-white mb-2">Delete Overview</h3>
           <p className="text-center text-gray-500 dark:text-gray-400 mb-1 text-sm">
             You are about to permanently delete:
           </p>
@@ -891,7 +891,7 @@ function InvestmentEducationContent() {
               disabled={isDeleting}
               className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl transition-colors text-sm disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
             >
-              {isDeleting ? <><Loader2 size={14} className="animate-spin" /> Deleting…</> : 'Delete Module'}
+              {isDeleting ? <><Loader2 size={14} className="animate-spin" /> Deleting…</> : 'Delete Overview'}
             </button>
           </div>
         </div>
@@ -1107,7 +1107,7 @@ function EducationRow({
                 },
                 {
                   key: 'toggle',
-                  label: item.isActive ? 'Set to Draft' : 'Publish Module',
+                  label: item.isActive ? 'Set to Draft' : 'Publish Overview',
                   icon: item.isActive ? <ToggleLeft size={13} /> : <ToggleRight size={13} />,
                   onClick: onToggle,
                 },
@@ -1122,7 +1122,7 @@ function EducationRow({
                 },
                 {
                   key: 'delete',
-                  label: 'Delete Module',
+                  label: 'Delete Overview',
                   icon: <Trash2 size={13} />,
                   danger: true,
                   onClick: onDelete,
@@ -1178,10 +1178,10 @@ function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; h
       </div>
       <div className="text-center">
         <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-          {hasSearch ? 'No modules match your search' : 'No education modules yet'}
+          {hasSearch ? 'No overviews match your search' : 'No investment overviews yet'}
         </p>
         <p className="text-xs text-gray-400 mt-1">
-          {hasSearch ? 'Try a different search term or clear your filters.' : 'Create your first module to start building the investor curriculum.'}
+          {hasSearch ? 'Try a different search term or clear your filters.' : 'Create your first investment overview to show users how an investment works.'}
         </p>
       </div>
       {!hasSearch && (
@@ -1189,7 +1189,7 @@ function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; h
           onClick={onCreateClick}
           className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg shadow-sm transition"
         >
-          <Plus size={14} /> Create First Module
+          <Plus size={14} /> Create First Overview
         </button>
       )}
     </div>

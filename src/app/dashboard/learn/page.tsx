@@ -114,13 +114,13 @@ function LearnOverviewContent() {
 
   const sections = [
     {
-      title: 'Investment Education',
+      title: 'Investment Overview',
       count: educationCount,
       description:
-        'Core financial literacy curriculum, asset class rules, risk appetite ratings, and returns.',
+        'Pre-investment summaries shown in the app: how each investment works, risk level, capital, returns and withdrawals.',
       href: '/dashboard/retail/education',
       icon: <BookOpen size={24} className="text-[#961A1C] dark:text-red-400" />,
-      tag: 'LMS Curriculum',
+      tag: 'Pre-Investment',
       image:
         'https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=700&q=80',
       accent: 'from-rose-500/15 via-red-500/5 to-transparent',
@@ -136,32 +136,6 @@ function LearnOverviewContent() {
           <path d="M20 20h24M20 28h24M20 36h16" />
           <circle cx="44" cy="44" r="10" className="fill-[#961A1C]/20" />
           <path d="M44 38v12M38 44h12" />
-        </svg>
-      ),
-    },
-    {
-      title: 'Topics',
-      count: topicsCount,
-      description:
-        'Organizational category tags and taxonomy for structuring articles and lessons.',
-      href: '/dashboard/learn/topics',
-      icon: <FolderTree size={24} className="text-[#961A1C] dark:text-red-400" />,
-      tag: 'Taxonomy',
-      image:
-        'https://images.unsplash.com/photo-1507842229451-7f01be8610ce?auto=format&fit=crop&w=700&q=80',
-      accent: 'from-amber-500/15 via-orange-500/5 to-transparent',
-      illustration: (
-        <svg
-          className="w-16 h-16 text-amber-600/30 dark:text-amber-500/50"
-          viewBox="0 0 64 64"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <rect x="8" y="10" width="20" height="14" rx="3" />
-          <rect x="36" y="24" width="20" height="14" rx="3" />
-          <rect x="36" y="42" width="20" height="14" rx="3" />
-          <path d="M28 17h4c2 0 4 2 4 4v28c0 2-2 4-4 4h-4" />
         </svg>
       ),
     },
@@ -186,6 +160,32 @@ function LearnOverviewContent() {
         >
           <path d="M14 10h28l12 12v32H14z" />
           <path d="M42 10v12h12M22 26h12M22 34h20M22 42h20" />
+        </svg>
+      ),
+    },
+    {
+      title: 'Topics',
+      count: topicsCount,
+      description:
+        'Category tags used to organise articles.',
+      href: '/dashboard/learn/topics',
+      icon: <FolderTree size={24} className="text-[#961A1C] dark:text-red-400" />,
+      tag: 'Taxonomy',
+      image:
+        'https://images.unsplash.com/photo-1507842229451-7f01be8610ce?auto=format&fit=crop&w=700&q=80',
+      accent: 'from-amber-500/15 via-orange-500/5 to-transparent',
+      illustration: (
+        <svg
+          className="w-16 h-16 text-amber-600/30 dark:text-amber-500/50"
+          viewBox="0 0 64 64"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <rect x="8" y="10" width="20" height="14" rx="3" />
+          <rect x="36" y="24" width="20" height="14" rx="3" />
+          <rect x="36" y="42" width="20" height="14" rx="3" />
+          <path d="M28 17h4c2 0 4 2 4 4v28c0 2-2 4-4 4h-4" />
         </svg>
       ),
     },
@@ -272,10 +272,10 @@ function LearnOverviewContent() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Customers Education
+            Customer Education
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Central overview and curriculum management for retail investor learning modules
+            Central overview for the content shown to retail investors in the mobile app
           </p>
         </div>
         <div className="flex items-center gap-2">

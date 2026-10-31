@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light;
+  --admin-brand: #961a1c;
+  --admin-text: #111827;
+  --admin-muted: #6b7280;
+  --admin-border: #e5e7eb;
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #f9fafb;
+  --admin-radius-card: 12px;
+  --admin-radius-control: 8px;
+  --admin-transition: cubic-bezier(0.2, 0, 0, 1);
+}
+
 html,
 body,
 :root {
@@ -12,6 +25,203 @@ body,
 
 * {
   box-sizing: border-box;
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--admin-text);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-timing-function: var(--admin-transition);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--admin-brand);
+  outline-offset: 2px;
+}
+
+.admin-page {
+  display: grid;
+  gap: 24px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.admin-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-page__title {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.admin-page__description {
+  margin: 6px 0 0;
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-panel {
+  overflow: hidden;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-surface);
+  box-shadow: 0 1px 2px rgb(17 24 39 / 4%);
+}
+
+.admin-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-panel__title {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-panel__body {
+  padding: 20px;
+}
+
+.admin-metric {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-surface);
+}
+
+.admin-metric__label {
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-metric__value {
+  margin-top: 8px;
+  color: var(--admin-text);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-metric__detail {
+  margin-top: 6px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admin-control {
+  min-height: 38px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-surface);
+  padding: 8px 10px;
+  color: var(--admin-text);
+  font-size: 13px;
+}
+
+.admin-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-surface);
+  padding: 8px 12px;
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--admin-transition), border-color 140ms var(--admin-transition), color 140ms var(--admin-transition);
+}
+
+.admin-button:hover:not(:disabled) {
+  border-color: #d1d5db;
+  background: var(--admin-surface-subtle);
+}
+
+.admin-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.admin-button--primary {
+  border-color: var(--admin-brand);
+  background: var(--admin-brand);
+  color: #fff;
+}
+
+.admin-button--primary:hover:not(:disabled) {
+  border-color: #7f1719;
+  background: #7f1719;
+}
+
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.admin-table thead {
+  background: var(--admin-surface-subtle);
+  color: var(--admin-muted);
+}
+
+.admin-table th {
+  padding: 11px 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 13px 16px;
+  border-top: 1px solid var(--admin-border);
+  color: var(--admin-text);
+  vertical-align: middle;
+}
+
+.admin-table tbody tr:hover {
+  background: #fafafa;
 }
 
 @keyframes shake {
@@ -42,5 +252,16 @@ body,
 @layer utilities {
   .gradient-brand-bg {
     background: linear-gradient(to bottom, #f87171, #961A1C) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

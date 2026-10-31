@@ -1,130 +1,350 @@
 'use client';
 
-import React from 'react';
-import { Download, Search, Filter, Calendar, FileText, ChevronRight } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Modal } from 'antd';
+import { AdminPageShell, AdminPanel } from '@/components/dashboard/AdminPageShell';
+import {
+  useGetAdminTransactionByIdQuery,
+  useGetAdminTransactionsQuery,
+  type AdminDashboardSegment,
+  type AdminTransaction,
+  type AdminTransactionsFilter,
+} from '@/auth/services/adminApi';
+
+const PAGE_SIZE = 20;
+
+interface TransactionFilters {
+  search: string;
+  segment: 'all' | 'retail';
+  type: string;
+  status: string;
+  from: string;
+  to: string;
+  minAmount: string;
+  maxAmount: string;
+}
+
+const EMPTY_FILTERS: TransactionFilters = {
+  search: '',
+  segment: 'all',
+  type: '',
+  status: '',
+  from: '',
+  to: '',
+  minAmount: '',
+  maxAmount: '',
+};
+
+function toApiDate(value: string, endOfDay = false): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00'}`);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+function formatAmount(amount: number, currency = 'NGN') {
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+function statusStyle(status: string) {
+  switch (status.toLowerCase()) {
+    case 'successful':
+    case 'completed':
+      return 'bg-emerald-50 text-emerald-700';
+    case 'pending':
+    case 'processing':
+      return 'bg-amber-50 text-amber-800';
+    case 'failed':
+    case 'rejected':
+      return 'bg-red-50 text-red-700';
+    default:
+      return 'bg-gray-100 text-gray-700';
+  }
+}
+
+function getTransactionFilters(filters: TransactionFilters, page: number): AdminTransactionsFilter {
+  return {
+    page,
+    pageSize: PAGE_SIZE,
+    search: filters.search.trim() || undefined,
+    segment: filters.segment as AdminDashboardSegment,
+    type: filters.type.trim() || undefined,
+    status: filters.status || undefined,
+    from: toApiDate(filters.from),
+    to: toApiDate(filters.to, true),
+    minAmount: filters.minAmount ? Number(filters.minAmount) : undefined,
+    maxAmount: filters.maxAmount ? Number(filters.maxAmount) : undefined,
+    sortBy: 'createdAt',
+    sortDirection: 'desc',
+  };
+}
 
 export default function TransactionsPage() {
+  const [filters, setFilters] = useState<TransactionFilters>(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState<TransactionFilters>(EMPTY_FILTERS);
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const transactionsQuery = useGetAdminTransactionsQuery(getTransactionFilters(appliedFilters, page));
+  const detailQuery = useGetAdminTransactionByIdQuery(selectedId ?? '', { skip: !selectedId });
+  const response = transactionsQuery.data?.data;
+  const items = response?.items ?? [];
+  const totalCount = response?.totalCount ?? 0;
+  const hasValidResponse =
+    Boolean(response) &&
+    Array.isArray(response?.items) &&
+    Number.isFinite(response?.totalCount);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const selectedTransaction = detailQuery.data?.data;
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setAppliedFilters(filters);
+  }
+
+  function clearFilters() {
+    setFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setPage(1);
+  }
+
   return (
-    <div className="flex flex-col gap-8 pb-12 w-full animate-in fade-in duration-500">
-      
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Transactions Ledger</h1>
-          <p className="text-gray-500 text-sm mt-1">Complete history of system inflows and outflows</p>
-        </div>
-        <div className="flex items-center gap-3 mt-4 md:mt-0">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg shadow-sm transition">
-            <FileText size={16} /> Export CSV
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg shadow-sm transition">
-            <Download size={16} /> Export PDF
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content Card */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col overflow-hidden">
-        
-        {/* Filters & Search Toolbar */}
-        <div className="p-4 border-b border-gray-100 dark:border-gray-700 flex flex-col xl:flex-row justify-between gap-4">
-          <div className="relative w-full xl:w-96">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-            <input 
-              type="text" 
-              placeholder="Search by User or Reference ID..."
-              className="w-full bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 py-2.5 pl-9 pr-4 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
+    <AdminPageShell
+      title="Transactions ledger"
+      description="Search and review transaction records across enabled General and Retail services."
+    >
+      <AdminPanel
+        title="Transaction records"
+        description="Results are provided by the unified Admin transactions API."
+        actions={<span className="text-sm text-gray-500" aria-live="polite">{totalCount.toLocaleString()} records</span>}
+      >
+        <form onSubmit={applyFilters} className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="xl:col-span-2">
+            <span className="mb-1 block text-xs font-medium text-gray-600">Search</span>
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(event) => setFilters({ ...filters, search: event.target.value })}
+              className="admin-control w-full"
+              placeholder="Reference, customer, account or counterparty"
             />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Product area</span>
+            <select
+              value={filters.segment}
+              onChange={(event) => setFilters({ ...filters, segment: event.target.value as TransactionFilters['segment'] })}
+              className="admin-control w-full"
+            >
+              <option value="all">All enabled areas</option>
+              <option value="retail">Retail</option>
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Status</span>
+            <select
+              value={filters.status}
+              onChange={(event) => setFilters({ ...filters, status: event.target.value })}
+              className="admin-control w-full"
+            >
+              <option value="">All statuses</option>
+              <option value="Successful">Successful</option>
+              <option value="Pending">Pending</option>
+              <option value="Failed">Failed</option>
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Transaction type</span>
+            <input
+              value={filters.type}
+              onChange={(event) => setFilters({ ...filters, type: event.target.value })}
+              className="admin-control w-full"
+              placeholder="Type"
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">From date</span>
+            <input
+              type="date"
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(event) => setFilters({ ...filters, from: event.target.value })}
+              className="admin-control w-full"
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">To date</span>
+            <input
+              type="date"
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(event) => setFilters({ ...filters, to: event.target.value })}
+              className="admin-control w-full"
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Minimum amount</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={filters.minAmount}
+              onChange={(event) => setFilters({ ...filters, minAmount: event.target.value })}
+              className="admin-control w-full"
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Maximum amount</span>
+            <input
+              type="number"
+              min={filters.minAmount || '0'}
+              step="0.01"
+              value={filters.maxAmount}
+              onChange={(event) => setFilters({ ...filters, maxAmount: event.target.value })}
+              className="admin-control w-full"
+            />
+          </label>
+          <div className="flex items-end gap-2">
+            <button type="submit" className="admin-button admin-button--primary">Apply filters</button>
+            <button type="button" className="admin-button" onClick={clearFilters}>Clear</button>
           </div>
-          
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Date Range */}
-            <div className="flex items-center gap-2 bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 px-3 py-2 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-900 transition">
-              <Calendar size={16} className="text-gray-500" />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Last 30 Days</span>
+        </form>
+
+        {transactionsQuery.isError ? (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+            <p>Transactions could not be loaded from the Admin API.</p>
+            <button type="button" className="mt-2 font-semibold underline" onClick={() => void transactionsQuery.refetch()}>
+              Retry
+            </button>
+          </div>
+        ) : transactionsQuery.isLoading ? (
+          <div className="space-y-2" aria-label="Loading transactions">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="h-12 animate-pulse rounded bg-gray-100" />
+            ))}
+          </div>
+        ) : !hasValidResponse ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+            The transactions API returned an incomplete response. Confirm it includes items and totalCount.
+          </p>
+        ) : items.length === 0 ? (
+          <p className="py-12 text-center text-sm text-gray-500">No transactions match these filters.</p>
+        ) : (
+          <>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Customer</th>
+                    <th>Product</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th className="text-right">Amount</th>
+                    <th>Date</th>
+                    <th> </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((transaction: AdminTransaction) => (
+                    <tr key={transaction.id}>
+                      <td className="font-medium">{transaction.transactionRef || transaction.id}</td>
+                      <td>{transaction.customerName || transaction.customerId || '—'}</td>
+                      <td>{transaction.segment}</td>
+                      <td>{transaction.type}</td>
+                      <td>
+                        <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusStyle(transaction.status)}`}>
+                          {transaction.status}
+                        </span>
+                      </td>
+                      <td className="text-right tabular-nums">{formatAmount(transaction.amount, transaction.currency || 'NGN')}</td>
+                      <td>{new Date(transaction.createdAt).toLocaleString()}</td>
+                      <td>
+                        <button type="button" className="font-semibold text-[#961A1C] hover:underline" onClick={() => setSelectedId(transaction.id)}>
+                          Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            
-            {/* Type Filter */}
-            <select className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium px-3 py-2 rounded-lg cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#961A1C]">
-              <option value="all">All Types</option>
-              <option value="transfer">Transfer</option>
-              <option value="funding">Funding</option>
-              <option value="withdrawal">Withdrawal</option>
-            </select>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
+              <span>
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="admin-button"
+                  disabled={page <= 1 || transactionsQuery.isFetching}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  Previous
+                </button>
+                <span>Page {page} of {totalPages}</span>
+                <button
+                  type="button"
+                  className="admin-button"
+                  disabled={page >= totalPages || transactionsQuery.isFetching}
+                  onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </AdminPanel>
 
-            {/* Status Filter */}
-            <select className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium px-3 py-2 rounded-lg cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#961A1C]">
-              <option value="all">All Statuses</option>
-              <option value="success">Success</option>
-              <option value="pending">Pending</option>
-              <option value="failed">Failed</option>
-            </select>
+      <Modal
+        title={selectedTransaction?.transactionRef || 'Transaction details'}
+        open={Boolean(selectedId)}
+        onCancel={() => setSelectedId(null)}
+        footer={null}
+        destroyOnHidden
+      >
+        {detailQuery.isFetching ? (
+          <div className="space-y-3 py-4">
+            <div className="h-5 animate-pulse rounded bg-gray-100" />
+            <div className="h-5 animate-pulse rounded bg-gray-100" />
+            <div className="h-5 animate-pulse rounded bg-gray-100" />
           </div>
-        </div>
-
-        {/* Ledger Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-900/50 text-gray-500">
-              <tr>
-                <th className="px-6 py-4 font-medium">Reference ID</th>
-                <th className="px-6 py-4 font-medium">User</th>
-                <th className="px-6 py-4 font-medium">Type</th>
-                <th className="px-6 py-4 font-medium">Amount</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-                <th className="px-6 py-4 font-medium">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
-              <LedgerRow refId="TXN-98234-XQA" user="Alex Johnson" type="Transfer" amount="₦ 150,000" status="Success" date="29 Apr 2024, 10:45 AM" />
-              <LedgerRow refId="TXN-12390-PLO" user="Maria Garcia" type="Funding" amount="₦ 50,000" status="Pending" date="29 Apr 2024, 09:12 AM" />
-              <LedgerRow refId="TXN-55412-ZXC" user="Tech Innovators" type="Withdrawal" amount="₦ 2,000,000" status="Success" date="28 Apr 2024, 14:30 PM" />
-              <LedgerRow refId="TXN-99812-BNM" user="James Smith" type="Transfer" amount="₦ 500,000" status="Failed" date="28 Apr 2024, 11:20 AM" />
-              <LedgerRow refId="TXN-33411-VVB" user="Acme Logistics" type="Funding" amount="₦ 1,500,000" status="Success" date="27 Apr 2024, 16:15 PM" />
-              <LedgerRow refId="TXN-11234-NMQ" user="Anita Patel" type="Withdrawal" amount="₦ 25,000" status="Success" date="27 Apr 2024, 08:30 AM" />
-              <LedgerRow refId="TXN-77865-KKL" user="David Lee" type="Transfer" amount="₦ 10,000" status="Failed" date="26 Apr 2024, 13:45 PM" />
-            </tbody>
-          </table>
-        </div>
-        
-        {/* Pagination Footer */}
-        <div className="p-4 border-t border-gray-100 dark:border-gray-700 flex justify-between items-center text-sm text-gray-500">
-          <span>Showing 1 to 7 of 1,245 entries</span>
-          <div className="flex gap-2">
-            <button className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50" disabled>Prev</button>
-            <button className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-md bg-[#961A1C] text-white font-medium">1</button>
-            <button className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700">2</button>
-            <button className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700">3</button>
-            <span className="px-2 py-1">...</span>
-            <button className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700">Next</button>
+        ) : detailQuery.isError ? (
+          <div className="py-4 text-sm text-red-700" role="alert">
+            <p>Transaction details could not be loaded.</p>
+            <button type="button" className="mt-2 font-semibold underline" onClick={() => void detailQuery.refetch()}>
+              Retry
+            </button>
           </div>
-        </div>
-
-      </div>
-    </div>
+        ) : selectedTransaction ? (
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <Detail label="Reference" value={selectedTransaction.transactionRef || selectedTransaction.id} />
+            <Detail label="Segment" value={selectedTransaction.segment} />
+            <Detail label="Customer" value={selectedTransaction.customerName || selectedTransaction.customerId} />
+            <Detail label="Account" value={selectedTransaction.accountNumber} />
+            <Detail label="Counterparty" value={selectedTransaction.counterparty} />
+            <Detail label="Type" value={selectedTransaction.type} />
+            <Detail label="Status" value={selectedTransaction.status} />
+            <Detail label="Amount" value={formatAmount(selectedTransaction.amount, selectedTransaction.currency || 'NGN')} />
+            <Detail label="Created" value={new Date(selectedTransaction.createdAt).toLocaleString()} />
+            <Detail label="Failure reason" value={selectedTransaction.failureReason} />
+          </dl>
+        ) : null}
+      </Modal>
+    </AdminPageShell>
   );
 }
 
-function LedgerRow({ refId, user, type, amount, status, date }: any) {
-  const statusStyles: Record<string, string> = {
-    Success: "text-green-600 bg-green-50 dark:bg-green-900/20 dark:text-green-400",
-    Pending: "text-yellow-600 bg-yellow-50 dark:bg-yellow-900/20 dark:text-yellow-400",
-    Failed: "text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-400"
-  };
-
+function Detail({ label, value }: { label: string; value?: string | number }) {
   return (
-    <tr className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition cursor-pointer group">
-      <td className="px-6 py-4 font-mono text-xs text-gray-500 dark:text-gray-400 group-hover:text-[#961A1C] transition-colors">{refId}</td>
-      <td className="px-6 py-4 font-semibold text-gray-900 dark:text-white">{user}</td>
-      <td className="px-6 py-4 text-gray-600 dark:text-gray-300">{type}</td>
-      <td className="px-6 py-4 font-bold text-gray-900 dark:text-white">{amount}</td>
-      <td className="px-6 py-4">
-        <span className={`px-2.5 py-1 text-xs font-bold rounded-md ${statusStyles[status]}`}>{status}</span>
-      </td>
-      <td className="px-6 py-4 text-gray-500 text-xs flex items-center justify-between">
-        <span>{date}</span>
-        <ChevronRight size={16} className="text-gray-300 opacity-0 group-hover:opacity-100 transition" />
-      </td>
-    </tr>
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-gray-900">{value || '—'}</dd>
+    </div>
   );
 }

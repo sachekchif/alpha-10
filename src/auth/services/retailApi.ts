@@ -437,6 +437,16 @@ export interface Transfer {
   createdAt?: string;
 }
 
+export interface TransferBeneficiary {
+  id?: string;
+  accountNumber?: string;
+  accountName?: string;
+  bankName?: string;
+  bankCode?: string;
+  createdAt?: string;
+  [key: string]: any;
+}
+
 export interface TransferBank {
   id: string;
   bankName: string;
@@ -548,6 +558,86 @@ export interface SymplusPosition {
   assets?: Array<{ assetType?: string; marketValue?: number; costBasis?: number }>;
 }
 
+// ─── Fixed Returns ──────────────────────────────────────────────────────────
+export interface FixedReturnItem {
+  placementId?: string;
+  productId?: string;
+  productDescription?: string;
+  fundDescription?: string;
+  customerId?: string;
+  currencyId?: string;
+  investmentAmount?: number;
+  currentBalanceAmount?: number;
+  accruedInterestAmount?: number;
+  tenorDays?: number;
+  maturityDate?: string;
+  isClosedYesNo?: string;
+}
+
+// ─── Stocks ─────────────────────────────────────────────────────────────────
+export interface StockAccount {
+  id?: string;
+  custAid?: string;
+  infoWareId?: string;
+  cscsNumber?: string;
+  chnNumber?: string;
+  brokerCode?: string;
+  agreementAccepted?: boolean;
+  agreementMessageId?: string;
+  agreementAcceptedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface StocksResponse {
+  stockAccount?: StockAccount;
+}
+
+// ─── Bonds ──────────────────────────────────────────────────────────────────
+export interface BondHolding {
+  orderNumber?: string;
+  id?: string;
+  bondName?: string;
+  bondCode?: string;
+  faceValue?: number;
+  purchasePrice?: number;
+  couponRate?: number;
+  maturityDate?: string;
+  yieldToMaturity?: number;
+  accruedInterest?: number;
+  status?: string;
+  [key: string]: any;
+}
+
+// ─── Portfolio Groups ───────────────────────────────────────────────────────
+export interface PortfolioGroup {
+  code: string;
+  name?: string;
+  totalAmount?: number;
+  currency?: string;
+  count?: number;
+  holdings?: any[];
+  performance?: any;
+  [key: string]: any;
+}
+
+// ─── PEP Reviews ────────────────────────────────────────────────────────────
+export interface PepReview {
+  id: string;
+  userId?: string;
+  customerId?: string;
+  customerName?: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  riskLevel?: string;
+  profile?: RetailUser;
+  kyc?: KycProfile;
+  nextOfKin?: NextOfKin[];
+  riskAnswers?: any;
+  remarks?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 // ─── RTK Query API Slice ────────────────────────────────────────────────────
 export const retailApi = createApi({
   reducerPath: 'retailApi',
@@ -598,6 +688,11 @@ export const retailApi = createApi({
     'SymplusUser',
     'SymplusNetworth',
     'SymplusPosition',
+    'FixedReturns',
+    'Stocks',
+    'Bonds',
+    'PortfolioGroups',
+    'PepReviews',
   ],
   endpoints: (builder) => ({
     // ── Customers ────────────────────────────────────────────────────────────
@@ -747,8 +842,9 @@ export const retailApi = createApi({
       invalidatesTags: (_result, _error, id) => [{ type: 'SecurityQuestions', id }],
     }),
 
-    getTransferBeneficiaries: builder.query<ApiResponse<unknown[]>, string>({
+    getTransferBeneficiaries: builder.query<ApiResponse<TransferBeneficiary[]>, string>({
       query: (id) => `/retail/users/${id}/transfer-beneficiaries`,
+      providesTags: (_result, _error, id) => [{ type: 'RetailUser', id }],
     }),
 
     // ── KYC Endpoints ────────────────────────────────────────────────────────
@@ -1131,6 +1227,74 @@ export const retailApi = createApi({
       query: (id) => `/retail/users/${id}/position`,
       providesTags: (_result, _error, id) => [{ type: 'SymplusPosition', id }],
     }),
+
+    // ── Bonds ────────────────────────────────────────────────────────────────
+    getUserBonds: builder.query<ApiResponse<BondHolding[]>, string>({
+      query: (id) => `/retail/users/${id}/bonds`,
+      providesTags: (_result, _error, id) => [{ type: 'Bonds', id }],
+    }),
+
+    getUserBondByOrderNumber: builder.query<ApiResponse<BondHolding>, { id: string; orderNumber: string }>({
+      query: ({ id, orderNumber }) => `/retail/users/${id}/bonds/${orderNumber}`,
+    }),
+
+    // ── Fixed Returns ────────────────────────────────────────────────────────
+    getUserFixedReturns: builder.query<ApiResponse<FixedReturnItem[]>, string>({
+      query: (id) => `/retail/users/${id}/fixed-returns`,
+      providesTags: (_result, _error, id) => [{ type: 'FixedReturns', id }],
+    }),
+
+    getUserFixedReturnById: builder.query<ApiResponse<FixedReturnItem>, { id: string; placementId: string }>({
+      query: ({ id, placementId }) => `/retail/users/${id}/fixed-returns/${placementId}`,
+    }),
+
+    // ── Stocks ───────────────────────────────────────────────────────────────
+    getUserStocks: builder.query<ApiResponse<StocksResponse>, string>({
+      query: (id) => `/retail/users/${id}/stocks`,
+      providesTags: (_result, _error, id) => [{ type: 'Stocks', id }],
+    }),
+
+    // ── Investment Portfolio Groups ──────────────────────────────────────────
+    getPortfolioGroups: builder.query<ApiResponse<PortfolioGroup[]>, string>({
+      query: (id) => `/retail/users/${id}/portfolio/groups`,
+      providesTags: (_result, _error, id) => [{ type: 'PortfolioGroups', id }],
+    }),
+
+    getPortfolioGroupByCode: builder.query<ApiResponse<PortfolioGroup>, { id: string; code: string }>({
+      query: ({ id, code }) => `/retail/users/${id}/portfolio/groups/${code}`,
+    }),
+
+    // ── PEP Reviews ──────────────────────────────────────────────────────────
+    getPepReviews: builder.query<ApiResponse<PepReview[]>, { status?: string } | void>({
+      query: (params) => {
+        const queryParams = new URLSearchParams();
+        if (params?.status && params.status !== 'All') queryParams.append('status', params.status);
+        return `/retail/users/pep-reviews?${queryParams.toString()}`;
+      },
+      providesTags: ['PepReviews'],
+    }),
+
+    getPepReviewById: builder.query<ApiResponse<PepReview>, string>({
+      query: (id) => `/retail/users/pep-reviews/${id}`,
+      providesTags: (_result, _error, id) => [{ type: 'PepReviews', id }],
+    }),
+
+    approvePepReview: builder.mutation<ApiResponse<unknown>, string>({
+      query: (id) => ({
+        url: `/retail/users/pep-reviews/${id}/approve`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['PepReviews'],
+    }),
+
+    rejectPepReview: builder.mutation<ApiResponse<unknown>, { id: string; body: { remarks: string } }>({
+      query: ({ id, body }) => ({
+        url: `/retail/users/pep-reviews/${id}/reject`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['PepReviews'],
+    }),
   }),
 });
 
@@ -1224,4 +1388,24 @@ export const {
   useUpdateSymplusCustomerMutation,
   useGetSymplusNetworthQuery,
   useGetSymplusPositionQuery,
+  // Bonds
+  useGetUserBondsQuery,
+  useLazyGetUserBondsQuery,
+  useGetUserBondByOrderNumberQuery,
+  // Fixed Returns
+  useGetUserFixedReturnsQuery,
+  useLazyGetUserFixedReturnsQuery,
+  useGetUserFixedReturnByIdQuery,
+  // Stocks
+  useGetUserStocksQuery,
+  useLazyGetUserStocksQuery,
+  // Investment Portfolio Groups
+  useGetPortfolioGroupsQuery,
+  useLazyGetPortfolioGroupsQuery,
+  useGetPortfolioGroupByCodeQuery,
+  // PEP Reviews
+  useGetPepReviewsQuery,
+  useGetPepReviewByIdQuery,
+  useApprovePepReviewMutation,
+  useRejectPepReviewMutation,
 } = retailApi;

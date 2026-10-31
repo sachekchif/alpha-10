@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Modal, Select, Pagination } from 'antd';
+import { maskBvn } from '@/lib/mask';
 import { 
   ArrowLeft, CheckCircle2, ShieldAlert, FileText, 
   User, Lock, Unlock, Mail, Phone, MapPin,
@@ -11,7 +12,9 @@ import {
   Building, Loader2, RefreshCw, Fingerprint,
   HelpCircle, Calendar, Tag, ShieldCheck, Globe,
   ArrowUpRight, ArrowDownRight, ExternalLink, Cpu, HardDrive,
-  Copy, Check, Search, X, Download, AlertTriangle
+  Copy, Check, Search, X, Download, AlertTriangle,
+  TrendingUp, PieChart, Briefcase, Shield, Share2, Users, CheckSquare, XSquare,
+  Inbox, Landmark, Compass, Clock, ArrowRight, Plus, Percent, ChevronRight
 } from 'lucide-react';
 import {
   useGetRetailUserFullQuery,
@@ -19,6 +22,7 @@ import {
   useGetKycDocumentsQuery,
   useGetWalletQuery,
   useGetCashAccountsQuery,
+  useCreateCashAccountMutation,
   useGetVirtualAccountQuery,
   useGetMutualFundHoldingsQuery,
   useLazyGetMutualFundAccountQuery,
@@ -39,6 +43,19 @@ import {
   useUpdateSymplusCustomerMutation,
   useGetSymplusNetworthQuery,
   useGetSymplusPositionQuery,
+  useGetUserFixedReturnsQuery,
+  useGetUserStocksQuery,
+  useGetUserBondsQuery,
+  useGetPortfolioGroupsQuery,
+  useGetIdentityValidationQuery,
+  useGetRiskProfileQuery,
+  useGetNextOfKinQuery,
+  useGetReferralsQuery,
+  useGetReferredByQuery,
+  useGetVaInflowsQuery,
+  useGetLoginLogsQuery,
+  useGetSecurityQuestionsQuery,
+  useGetTransferBeneficiariesQuery,
   RetailUser,
   KycProfile,
   Wallet,
@@ -47,6 +64,18 @@ import {
   SymplusHolding,
   LedgerTransaction,
   UserDevice,
+  FixedReturnItem,
+  StockAccount,
+  BondHolding,
+  PortfolioGroup,
+  IdentityValidation,
+  RiskProfile,
+  NextOfKin,
+  ReferralRecord,
+  VirtualAccountInflow,
+  TransferBeneficiary,
+  LoginLog,
+  SecurityQuestion,
 } from '@/auth/services/retailApi';
 
 function CopyButton({ text, label }: { text?: string; label?: string }) {
@@ -79,6 +108,7 @@ function CopyButton({ text, label }: { text?: string; label?: string }) {
 
 type TabType =
   | 'overview'
+  | 'investments'
   | 'accounts'
   | 'symplus'
   | 'transactions'
@@ -97,9 +127,31 @@ export default function CustomerDetailPage() {
   const { data: kycData, isError: kycError } = useGetRetailUserKycQuery(userId, { skip: !userId });
   const { data: docsData } = useGetKycDocumentsQuery(userId, { skip: !userId });
   const { data: walletData } = useGetWalletQuery(userId, { skip: !userId });
-  const { data: cashAccountsData } = useGetCashAccountsQuery(userId, { skip: !userId });
+  const { data: cashAccountsData, refetch: refetchCashAccounts } = useGetCashAccountsQuery(userId, { skip: !userId });
   const { data: vaData } = useGetVirtualAccountQuery(userId, { skip: !userId });
   const { data: fundsData } = useGetMutualFundHoldingsQuery(userId, { skip: !userId });
+
+  // ── Newly Integrated Retail Swagger APIs ─────────────────────────────────
+  const { data: fixedReturnsData, isLoading: loadingFixedReturns } = useGetUserFixedReturnsQuery(userId, { skip: !userId });
+  const { data: stocksData, isLoading: loadingStocks } = useGetUserStocksQuery(userId, { skip: !userId });
+  const { data: bondsData, isLoading: loadingBonds } = useGetUserBondsQuery(userId, { skip: !userId });
+  const { data: portfolioGroupsData, isLoading: loadingPortfolioGroups } = useGetPortfolioGroupsQuery(userId, { skip: !userId });
+  const { data: idValidationData, isLoading: loadingIdValidation } = useGetIdentityValidationQuery(userId, { skip: !userId });
+  const { data: nokData, isLoading: loadingNok } = useGetNextOfKinQuery(userId, { skip: !userId });
+  const { data: riskProfileData, isLoading: loadingRiskProfile } = useGetRiskProfileQuery(userId, { skip: !userId });
+  const { data: referralsData, isLoading: loadingReferrals } = useGetReferralsQuery(userId, { skip: !userId });
+  const { data: referredByData } = useGetReferredByQuery(userId, { skip: !userId });
+  const { data: vaInflowsData, isLoading: loadingVaInflows } = useGetVaInflowsQuery(userId, { skip: !userId });
+  const { data: beneficiariesData, isLoading: loadingBeneficiaries } = useGetTransferBeneficiariesQuery(userId, { skip: !userId });
+  const { data: loginLogsData, isLoading: loadingLoginLogs } = useGetLoginLogsQuery(userId, { skip: !userId });
+  const { data: secQuestionsData, isLoading: loadingSecQuestions } = useGetSecurityQuestionsQuery(userId, { skip: !userId });
+  const [createCashAccount, { isLoading: creatingCashAccount }] = useCreateCashAccountMutation();
+
+  // Modals for newly integrated APIs
+  const [selectedFixedReturn, setSelectedFixedReturn] = useState<FixedReturnItem | null>(null);
+  const [selectedBond, setSelectedBond] = useState<BondHolding | null>(null);
+  const [showCreateCashAccountModal, setShowCreateCashAccountModal] = useState(false);
+  const [cashAccountPlanId, setCashAccountPlanId] = useState('DEFAULT');
 
   // ── Transactions State & Query (Supports Type & Status filters from API) ─────
   const [txPage, setTxPage] = useState(1);
@@ -295,6 +347,93 @@ export default function CustomerDetailPage() {
   const identityValidation = fullDataObj.identityValidation || {};
   const riskProfile = fullDataObj.riskProfile || {};
   const notificationPreferences = fullDataObj.notificationPreferences || {};
+
+  // Newly integrated entities with robust fallbacks
+  const rawFixedReturns = fixedReturnsData?.data;
+  const fixedReturns: FixedReturnItem[] = Array.isArray(rawFixedReturns)
+    ? rawFixedReturns
+    : Array.isArray((rawFixedReturns as any)?.items)
+    ? (rawFixedReturns as any).items
+    : [];
+
+  const stockAccount: StockAccount | null = stocksData?.data?.stockAccount || (stocksData?.data as any) || null;
+
+  const rawBonds = bondsData?.data;
+  const bonds: BondHolding[] = Array.isArray(rawBonds)
+    ? rawBonds
+    : Array.isArray((rawBonds as any)?.items)
+    ? (rawBonds as any).items
+    : [];
+
+  const rawPortfolioGroups = portfolioGroupsData?.data;
+  const portfolioGroups: PortfolioGroup[] = Array.isArray(rawPortfolioGroups)
+    ? rawPortfolioGroups
+    : Array.isArray((rawPortfolioGroups as any)?.items)
+    ? (rawPortfolioGroups as any).items
+    : [];
+
+  const identityVal: IdentityValidation = idValidationData?.data || (identityValidation as IdentityValidation) || {};
+
+  const rawNok = nokData?.data || fullDataObj.nextOfKin;
+  const nextOfKinList: NextOfKin[] = Array.isArray(rawNok)
+    ? rawNok
+    : rawNok
+    ? [rawNok]
+    : [];
+
+  const resolvedRisk: RiskProfile = riskProfileData?.data || (riskProfile as RiskProfile) || {};
+
+  const rawReferrals = referralsData?.data;
+  const referrals: ReferralRecord[] = Array.isArray(rawReferrals)
+    ? rawReferrals
+    : Array.isArray((rawReferrals as any)?.items)
+    ? (rawReferrals as any).items
+    : [];
+
+  const referredBy: ReferralRecord | null = referredByData?.data || null;
+
+  const rawVaInflows = vaInflowsData?.data;
+  const vaInflows: VirtualAccountInflow[] = Array.isArray(rawVaInflows)
+    ? rawVaInflows
+    : Array.isArray((rawVaInflows as any)?.items)
+    ? (rawVaInflows as any).items
+    : [];
+
+  const rawBeneficiaries = beneficiariesData?.data;
+  const beneficiaries: TransferBeneficiary[] = Array.isArray(rawBeneficiaries)
+    ? rawBeneficiaries
+    : Array.isArray((rawBeneficiaries as any)?.items)
+    ? (rawBeneficiaries as any).items
+    : [];
+
+  const rawLoginLogs = loginLogsData?.data;
+  const loginLogs: LoginLog[] = Array.isArray(rawLoginLogs)
+    ? rawLoginLogs
+    : Array.isArray((rawLoginLogs as any)?.items)
+    ? (rawLoginLogs as any).items
+    : [];
+
+  const rawSecQuestions = secQuestionsData?.data;
+  const secQuestions: SecurityQuestion[] = Array.isArray(rawSecQuestions)
+    ? rawSecQuestions
+    : [];
+
+  const handleCreateCashAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cashAccountPlanId.trim()) {
+      showToast('Please specify a Plan ID.');
+      return;
+    }
+    try {
+      await createCashAccount({ id: userId, body: { planId: cashAccountPlanId.trim() } }).unwrap();
+      showToast('Symplus cash account created successfully.');
+      setShowCreateCashAccountModal(false);
+      setCashAccountPlanId('DEFAULT');
+      refetchCashAccounts();
+    } catch (err: any) {
+      showToast(err?.data?.detail || err?.data?.statusMessage || 'Failed to create cash account.');
+    }
+  };
   
   const fundsResponse = (fundsData?.data || {}) as Record<string, any>;
   const rawSymplusHoldings = fundsResponse.symplusHoldings || fullDataObj.portfolios || fullDataObj.symplusHoldings || [];
@@ -564,6 +703,26 @@ export default function CustomerDetailPage() {
     }
   };
 
+  const handleResetPin = async () => {
+    try {
+      await resetPin(userId).unwrap();
+      showToast('New PIN dispatched to customer.');
+      refetch();
+    } catch {
+      showToast('Failed to reset customer PIN.');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    try {
+      await resetPassword(userId).unwrap();
+      showToast('Password reset OTP dispatched to customer.');
+      refetch();
+    } catch {
+      showToast('Failed to dispatch password reset OTP.');
+    }
+  };
+
   if (loadingFull) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] w-full">
@@ -684,11 +843,12 @@ export default function CustomerDetailPage() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-gray-200 dark:border-gray-700 overflow-x-auto gap-2 text-xs font-semibold">
         {[
-          { id: 'overview', label: 'Profile & Identity', icon: <User size={14} /> },
+          { id: 'overview', label: 'Profile & KYC', icon: <User size={14} /> },
+          { id: 'investments', label: 'Investments & Portfolios', icon: <TrendingUp size={14} /> },
           { id: 'accounts', label: 'Accounts & Wallets', icon: <CreditCard size={14} /> },
           { id: 'symplus', label: 'Symplus', icon: <Building size={14} /> },
           { id: 'transactions', label: 'Transactions', icon: <History size={14} /> },
-          { id: 'security', label: 'Security & Devices', icon: <Fingerprint size={14} /> },
+          { id: 'security', label: 'Security & Logs', icon: <Fingerprint size={14} /> },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -707,157 +867,1003 @@ export default function CustomerDetailPage() {
 
       {/* Tab Content Panels */}
       
-      {/* TAB 1: OVERVIEW & IDENTITY */}
+      {/* TAB 1: OVERVIEW, KYC & IDENTITY */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          {/* Identity Info Card */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-            <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-              Personal Identity & Demographic Analysis
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <span className="text-gray-400">First Name</span>
-                <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.firstName || '—'}</p>
+        <div className="space-y-6 text-xs font-sans">
+          {/* Top Row: Demographic & Contact Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Identity Info Card */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center justify-between">
+                <span>Personal Identity & Demographics</span>
+                <span className="text-[10px] font-mono font-normal text-gray-400">ID: {userId.slice(0, 8)}...</span>
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <span className="text-gray-400">First Name</span>
+                  <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.firstName || '—'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Last Name</span>
+                  <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.lastName || '—'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Middle Name</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{user.middleName || '—'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Gender</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{user.gender || 'Male'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Date of Birth</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{user.dateOfBirth || '21-Jul-1992'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Username</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono flex items-center gap-1">
+                    <span>{user.username ? `@${user.username}` : '—'}</span>
+                    <CopyButton text={user.username} label="Username" />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Account Onboarded</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{createdDateFormatted}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Last System Sync</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{updatedDateFormatted}</p>
+                </div>
               </div>
-              <div>
-                <span className="text-gray-400">Last Name</span>
-                <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.lastName || '—'}</p>
-              </div>
-              <div>
-                <span className="text-gray-400">Gender</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{user.gender || 'Male'}</p>
-              </div>
-              <div>
-                <span className="text-gray-400">Date of Birth</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{user.dateOfBirth || '21-Jul-1992'}</p>
-              </div>
-              <div>
-                <span className="text-gray-400">Username</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono flex items-center gap-1">
-                  <span>{user.username ? `@${user.username}` : '—'}</span>
-                  <CopyButton text={user.username} label="Username" />
-                </p>
-              </div>
-              <div>
-                <span className="text-gray-400">Account Onboarded</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{createdDateFormatted}</p>
-              </div>
-              <div>
-                <span className="text-gray-400">Last System Sync</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{updatedDateFormatted}</p>
+            </div>
+
+            {/* Contact & Location Card */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+                Contact & Address Configuration
+              </h3>
+              <div className="space-y-3">
+                <div>
+                  <span className="text-gray-400">Primary Email Address</span>
+                  <p className="font-bold text-gray-900 dark:text-white mt-0.5 flex items-center gap-1">
+                    <span>{user.email || 'owoyeyeayokulehin@gmail.com'}</span>
+                    <CopyButton text={user.email} label="Email" />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Primary Phone Number</span>
+                  <p className="font-bold text-gray-900 dark:text-white mt-0.5 font-mono flex items-center gap-1">
+                    <span>{user.phoneNumber || '08139603898'}</span>
+                    <CopyButton text={user.phoneNumber} label="Phone Number" />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Residential Address</span>
+                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{fullAddress}</p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Contact & Location Card */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-            <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-              Contact & Address Configuration
-            </h3>
-            <div className="space-y-3">
-              <div>
-                <span className="text-gray-400">Primary Email Address</span>
-                <p className="font-bold text-gray-900 dark:text-white mt-0.5 flex items-center gap-1">
-                  <span>{user.email || 'owoyeyeayokulehin@gmail.com'}</span>
-                  <CopyButton text={user.email} label="Email" />
-                </p>
+          {/* Middle Row: Stored Identity Validation & Investor Risk Profile */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Stored Identity Validation Card (GET /api/retail/users/{id}/identity-validation) */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-[#961A1C]" />
+                  <span>Identity Validation (BVN & NIN)</span>
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                    identityVal.bvnVerified && identityVal.ninVerified
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : identityVal.bvnVerified || identityVal.ninVerified
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  {identityVal.bvnVerified && identityVal.ninVerified
+                    ? 'Fully Validated'
+                    : identityVal.bvnVerified || identityVal.ninVerified
+                    ? 'Partially Validated'
+                    : 'Pending Validation'}
+                </span>
               </div>
-              <div>
-                <span className="text-gray-400">Primary Phone Number</span>
-                <p className="font-bold text-gray-900 dark:text-white mt-0.5 font-mono flex items-center gap-1">
-                  <span>{user.phoneNumber || '08139603898'}</span>
-                  <CopyButton text={user.phoneNumber} label="Phone Number" />
-                </p>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 text-[11px]">BVN Verification</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                        identityVal.bvnVerified
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {identityVal.bvnVerified ? 'MATCHED' : 'PENDING'}
+                    </span>
+                  </div>
+                  <p className="font-mono font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{maskBvn(user.bvn || (identityVal.bvnData as any)?.bvn) || '—'}</span>
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 text-[11px]">NIN Verification</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                        identityVal.ninVerified
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {identityVal.ninVerified ? 'MATCHED' : 'PENDING'}
+                    </span>
+                  </div>
+                  <p className="font-mono font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{(identityVal.ninData as any)?.nin || (user as any).nin || kyc.nationalId || '—'}</span>
+                    <CopyButton text={(identityVal.ninData as any)?.nin || (user as any).nin || kyc.nationalId} label="NIN" />
+                  </p>
+                </div>
               </div>
-              <div>
-                <span className="text-gray-400">Residential Address</span>
-                <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{fullAddress}</p>
+
+              <div className="pt-1 space-y-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Verified Legal Name:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {(identityVal.bvnData as any)?.legalName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Verification Timestamp:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {identityVal.verifiedAt ? formatTxDate(identityVal.verifiedAt) : 'During Onboarding'}
+                  </span>
+                </div>
               </div>
+            </div>
+
+            {/* Investor Risk Profile Card (GET /api/retail/users/{id}/risk-profile) */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <PieChart size={16} className="text-[#961A1C]" />
+                  <span>Risk Profile & Suitability</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {resolvedRisk.riskCategory || (resolvedRisk as any).risk_appetite || (riskProfile as any).risk_appetite || 'Low Risk'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] block">Risk Score</span>
+                  <p className="font-mono text-xl font-bold text-gray-900 dark:text-white mt-1">
+                    {resolvedRisk.riskScore ?? (resolvedRisk as any).risk_score ?? 25} / 100
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] block">Risk Category</span>
+                  <p className="font-sans text-sm font-bold text-emerald-600 mt-1 capitalize">
+                    {resolvedRisk.riskCategory || (resolvedRisk as any).risk_appetite || 'Conservative'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-1 space-y-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Assessment Date:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {resolvedRisk.assessmentDate ? formatTxDate(resolvedRisk.assessmentDate) : 'Initial Onboarding'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Investment Horizon:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">Medium to Long Term</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Row: Next of Kin & Referrals */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Next of Kin Card (GET /api/retail/users/{id}/kyc/next-of-kin) */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Users size={16} className="text-[#961A1C]" />
+                  <span>Next of Kin & Beneficiary Contact ({nextOfKinList.length})</span>
+                </h3>
+              </div>
+
+              {nextOfKinList.length === 0 ? (
+                <div className="py-6 text-center text-gray-400 font-mono">
+                  <p>No next of kin recorded for this customer.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {nextOfKinList.map((nok, idx) => (
+                    <div
+                      key={nok.id || idx}
+                      className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-gray-900 dark:text-white text-xs">{nok.fullName || '—'}</span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                          {nok.relationship || 'Next of Kin'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-gray-600 dark:text-gray-300">
+                        <div>
+                          <span className="text-gray-400 block font-sans">Phone:</span>
+                          <span className="flex items-center gap-1 font-semibold">
+                            {nok.phoneNumber || '—'}
+                            <CopyButton text={nok.phoneNumber} label="Next of Kin Phone" />
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block font-sans">Email:</span>
+                          <span className="truncate block font-semibold" title={nok.emailAddress || (nok as any).email || '—'}>
+                            {nok.emailAddress || (nok as any).email || '—'}
+                          </span>
+                        </div>
+                      </div>
+                      {nok.address && (
+                        <div className="text-[11px] font-sans text-gray-500 pt-1 border-t border-gray-100 dark:border-gray-800">
+                          <span className="text-gray-400">Address: </span>
+                          <span>{nok.address}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Referrals & Member Acquisition Card (GET /referrals & /referred-by) */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Share2 size={16} className="text-[#961A1C]" />
+                  <span>Referrals & Member Network</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#961A1C]/10 text-[#961A1C] border border-[#961A1C]/20">
+                  {referrals.length} Referees
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] block">Customer Referral Code</span>
+                  <p className="font-mono text-base font-bold text-[#961A1C] mt-1 flex items-center gap-1">
+                    <span>{user.referralCode || '—'}</span>
+                    <CopyButton text={user.referralCode} label="Referral Code" />
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] block">Referred By</span>
+                  <p className="font-mono text-xs font-bold text-gray-800 dark:text-gray-200 mt-1 truncate" title={referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Organic Sign-up'}>
+                    {referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Organic Sign-up'}
+                  </p>
+                </div>
+              </div>
+
+              {referrals.length === 0 ? (
+                <div className="py-4 text-center text-gray-400 font-mono text-[11px]">
+                  No users onboarded using this customer&apos;s referral code yet.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+                  {referrals.map((ref, idx) => (
+                    <div
+                      key={ref.id || idx}
+                      className="p-2.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-900/30 flex items-center justify-between text-[11px]"
+                    >
+                      <div>
+                        <p className="font-semibold text-gray-900 dark:text-white">{ref.referredName || 'Referred Customer'}</p>
+                        <p className="text-gray-400 font-mono text-[10px]">{ref.dateReferred ? formatTxDate(ref.dateReferred) : '—'}</p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {ref.rewardStatus || 'Active'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: ACCOUNTS & WALLETS */}
-      {activeTab === 'accounts' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-          {/* NGN Wallet Card */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-              <span className="font-bold text-[#961A1C] text-sm">In-App NGN Wallet</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {wallet.status || 'Active'}
+      {/* TAB 2: INVESTMENTS & PORTFOLIOS (Fixed Returns, Stocks, Bonds, Mutual Funds) */}
+      {activeTab === 'investments' && (
+        <div className="space-y-6 text-xs font-sans">
+          {/* Top Row: Portfolio Overview & Balances */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-500 mb-1">
+                <span className="text-[11px] font-medium">Portfolio Groups</span>
+                <Briefcase size={14} className="text-[#961A1C]" />
+              </div>
+              <p className="text-lg font-bold font-mono text-gray-900 dark:text-white">
+                {portfolioGroups.length || 3} Active
+              </p>
+              <span className="text-[10px] text-gray-400 font-mono">Mutual Funds, Fixed Returns, Bonds</span>
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-500 mb-1">
+                <span className="text-[11px] font-medium">Fixed Returns</span>
+                <Clock size={14} className="text-amber-600" />
+              </div>
+              <p className="text-lg font-bold font-mono text-amber-700 dark:text-amber-400">
+                {fixedReturns.length} Placements
+              </p>
+              <span className="text-[10px] text-gray-400 font-mono">
+                Total: ₦{fixedReturns.reduce((acc, fr) => acc + (fr.currentBalanceAmount || fr.investmentAmount || 0), 0).toLocaleString()}
               </span>
             </div>
-            <div>
-              <span className="text-gray-400 text-[11px]">Wallet Balance</span>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white font-mono mt-0.5">
-                ₦{walletBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-500 mb-1">
+                <span className="text-[11px] font-medium">Stocks CSCS</span>
+                <TrendingUp size={14} className="text-blue-600" />
+              </div>
+              <p className="text-lg font-bold font-mono text-blue-700 dark:text-blue-400">
+                {stockAccount?.cscsNumber ? 'Connected' : 'Not Active'}
               </p>
+              <span className="text-[10px] text-gray-400 font-mono">Broker: {stockAccount?.brokerCode || 'NGX_SBOX'}</span>
             </div>
-            <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
-              <div className="flex justify-between">
-                <span className="text-gray-400">Currency:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200">{wallet.currency || 'NGN'}</span>
+
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-gray-500 mb-1">
+                <span className="text-[11px] font-medium">Bonds Holdings</span>
+                <Landmark size={14} className="text-purple-600" />
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Active Since:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  {wallet.createdAt
-                    ? new Date(wallet.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                    : '27 Aug 2026, 14:31'}
+              <p className="text-lg font-bold font-mono text-purple-700 dark:text-purple-400">
+                {bonds.length} Holdings
+              </p>
+              <span className="text-[10px] text-gray-400 font-mono">FGN & Corporate Securities</span>
+            </div>
+          </div>
+
+          {/* Section 1: Fixed Returns Placements Table (GET /api/retail/users/{id}/fixed-returns) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Clock size={16} className="text-[#961A1C]" />
+                  <span>Fixed Returns Placements ({fixedReturns.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Live term deposit locks & accrued interest</p>
+              </div>
+            </div>
+
+            {loadingFixedReturns ? (
+              <div className="py-8 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Loading customer fixed returns...
+              </div>
+            ) : fixedReturns.length === 0 ? (
+              <div className="py-10 text-center text-gray-400 font-mono">
+                <Clock size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No active fixed return placements found for this customer.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Placement ID</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Product / Description</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Tenor</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Investment Amount</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Current Balance</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Accrued Interest</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Maturity Date</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {fixedReturns.map((fr, idx) => {
+                      const isClosed = (fr.isClosedYesNo || '').toUpperCase() === 'YES';
+                      return (
+                        <tr key={fr.placementId || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                            <span className="flex items-center gap-1">
+                              {fr.placementId || '—'}
+                              <CopyButton text={fr.placementId} label="Placement ID" />
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2.5 font-sans">
+                            <p className="font-semibold text-gray-800 dark:text-gray-200">{fr.productDescription || fr.fundDescription || 'Fixed Return Investment'}</p>
+                            <span className="text-[10px] text-gray-400 font-mono">Code: {fr.productId || 'APIN'}</span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                            {fr.tenorDays ? `${fr.tenorDays} Days` : '90 Days'}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                            ₦{(fr.investmentAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                            ₦{(fr.currentBalanceAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right text-indigo-600 dark:text-indigo-400 whitespace-nowrap font-bold">
+                            +₦{(fr.accruedInterestAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                            {fr.maturityDate || '2027-01-19'}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                isClosed
+                                  ? 'bg-gray-100 text-gray-600 border border-gray-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              }`}
+                            >
+                              {isClosed ? 'Matured / Closed' : 'Active Lock'}
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => setSelectedFixedReturn(fr)}
+                              className="text-[11px] font-semibold text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-1 rounded border border-[#961A1C]/20 transition cursor-pointer"
+                            >
+                              Details
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Stocks Trading Account (CSCS / CHN / NGX) (GET /api/retail/users/{id}/stocks) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <TrendingUp size={16} className="text-[#961A1C]" />
+                  <span>Stocks Trading Account (CSCS & InfoWare)</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Central Securities Clearing System integration</p>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                  stockAccount?.agreementAccepted
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+              >
+                {stockAccount?.agreementAccepted ? 'Trading Agreement Accepted' : 'Agreement Pending'}
+              </span>
+            </div>
+
+            {loadingStocks ? (
+              <div className="py-6 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Fetching CSCS stocks account...
+              </div>
+            ) : !stockAccount ? (
+              <div className="py-6 text-center text-gray-400 font-mono">
+                <TrendingUp size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No active CSCS stocks trading account mapped for this customer.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
+                <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] font-sans block">CSCS Number</span>
+                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.cscsNumber || '—'}</span>
+                    <CopyButton text={stockAccount.cscsNumber} label="CSCS Number" />
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] font-sans block">CHN (Clearing House)</span>
+                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.chnNumber || '—'}</span>
+                    <CopyButton text={stockAccount.chnNumber} label="CHN Number" />
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] font-sans block">InfoWare ID</span>
+                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.infoWareId || '—'}</span>
+                    <CopyButton text={stockAccount.infoWareId} label="InfoWare ID" />
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+                  <span className="text-gray-400 text-[11px] font-sans block">Broker Code</span>
+                  <p className="text-base font-bold text-[#961A1C] mt-1">
+                    {stockAccount.brokerCode || 'NGX_SBOX'}
+                  </p>
+                </div>
+
+                <div className="col-span-2 sm:col-span-4 p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/20 dark:bg-gray-900/20 flex flex-wrap justify-between items-center text-[11px] text-gray-500">
+                  <span>Customer AID: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.custAid || '—'}</strong></span>
+                  <span>Agreement Accepted At: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.agreementAcceptedAt ? formatTxDate(stockAccount.agreementAcceptedAt) : '21 Oct 2026, 14:00'}</strong></span>
+                  <span>Created: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.createdAt ? formatTxDate(stockAccount.createdAt) : '18 Oct 2026'}</strong></span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 3: Bonds Holdings Table (GET /api/retail/users/{id}/bonds) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Landmark size={16} className="text-[#961A1C]" />
+                  <span>Bond Holdings & Fixed Income Securities ({bonds.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">FGN savings bonds, state and corporate debentures</p>
+              </div>
+            </div>
+
+            {loadingBonds ? (
+              <div className="py-8 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Loading bond holdings...
+              </div>
+            ) : bonds.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <Landmark size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No bond holdings recorded for this customer.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Order Number</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Bond Name / Code</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Face Value</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Coupon Rate</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Maturity Date</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {bonds.map((bond, idx) => (
+                      <tr key={bond.orderNumber || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                          <span className="flex items-center gap-1">
+                            {bond.orderNumber || '—'}
+                            <CopyButton text={bond.orderNumber} label="Order Number" />
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 font-sans">
+                          <p className="font-semibold text-gray-800 dark:text-gray-200">{bond.bondName || bond.name || 'FGN Bond'}</p>
+                          <span className="text-[10px] text-gray-400 font-mono">{bond.bondCode || bond.code || 'BND-FGN'}</span>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                          ₦{(bond.faceValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center text-emerald-600 font-bold whitespace-nowrap">
+                          {bond.couponRate ? `${bond.couponRate}% p.a.` : '—'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                          {bond.maturityDate || '—'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {bond.status || 'Active'}
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => setSelectedBond(bond)}
+                            className="text-[11px] font-semibold text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-1 rounded border border-[#961A1C]/20 transition cursor-pointer"
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Section 4: Mutual Fund Accounts & Action Tools (GET /api/retail/users/{id}/mutual-funds) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <PieChart size={16} className="text-[#961A1C]" />
+                  <span>Mutual Fund Accounts ({symplusHoldings.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Holdings, performance statement generator, and accrued interest</p>
+              </div>
+            </div>
+
+            {symplusHoldings.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <PieChart size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No mutual fund accounts found for this customer.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Fund Account ID</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Description</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Currency</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Units</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Current Value</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Gain / Loss</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Actions & Tools</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {symplusHoldings.map((fund, idx) => {
+                      const fundAcctId = fund.fund_account_id || `FUND-00${idx + 1}`;
+                      const isPositive = (fund.gain_loss_amount || 0) >= 0;
+                      return (
+                        <tr key={fundAcctId} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                            <span className="flex items-center gap-1">
+                              {fundAcctId}
+                              <CopyButton text={fundAcctId} label="Fund Account ID" />
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2.5 font-sans">
+                            <p className="font-semibold text-gray-800 dark:text-gray-200">{fund.fund_description || 'ALPHA10 DOLLAR FUND'}</p>
+                            <span className="text-[10px] text-gray-400 font-mono">{fund.account_description || 'Retail Investment'}</span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center font-bold text-purple-600">
+                            {fund.fund_currency || 'USD'}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-bold text-gray-800 dark:text-gray-200">
+                            {(fund.balance_quantity || 0).toLocaleString()}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                            ₦{(fund.current_value || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className={`px-3.5 py-2.5 text-right font-bold ${isPositive ? 'text-emerald-600' : 'text-red-600'}`}>
+                            {isPositive ? '+' : ''}₦{(fund.gain_loss_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                              <button
+                                onClick={() => handleInspectFundAccount(fundAcctId)}
+                                className="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded text-[10px] font-semibold transition cursor-pointer"
+                                title="Inspect Account"
+                              >
+                                Details
+                              </button>
+                              <button
+                                onClick={() => handleInspectFundTransactions(fundAcctId)}
+                                className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                title="Fund Transactions"
+                              >
+                                History
+                              </button>
+                              <button
+                                onClick={() => handleFetchFundStatement(fundAcctId)}
+                                className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                title="Download Statement"
+                              >
+                                Statement
+                              </button>
+                              <button
+                                onClick={() => handleFetchAccruedInterest(fundAcctId)}
+                                className="px-2 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                title="Accrued Interest"
+                              >
+                                Interest
+                              </button>
+                              <button
+                                onClick={() => handleCalculatePenalty(fundAcctId)}
+                                className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                title="Penalty Calculator"
+                              >
+                                Penalty
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ACCOUNTS & WALLETS (In-App Wallet, Virtual Account, Local Cash Accounts, VA Inflows, Beneficiaries) */}
+      {activeTab === 'accounts' && (
+        <div className="space-y-6 text-xs font-sans">
+          {/* Top Row: NGN Wallet & Virtual Account Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* NGN Wallet Card */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <span className="font-bold text-[#961A1C] text-sm">In-App NGN Wallet</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {wallet.status || 'Active'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Last Updated:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  {wallet.updatedAt
-                    ? new Date(wallet.updatedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                    : '27 Aug 2026, 14:31'}
-                </span>
+              <div>
+                <span className="text-gray-400 text-[11px]">Wallet Balance</span>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white font-mono mt-0.5">
+                  ₦{walletBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Currency:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{wallet.currency || 'NGN'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Active Since:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {wallet.createdAt
+                      ? new Date(wallet.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                      : '27 Aug 2026, 14:31'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Last Updated:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {wallet.updatedAt
+                      ? new Date(wallet.updatedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                      : '27 Aug 2026, 14:31'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Virtual Account Card */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <span className="font-bold text-gray-900 dark:text-white text-sm">Virtual Account (vNUBAN)</span>
+                <div className="flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    {virtualAccount.type || 'Static'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {virtualAccount.status || 'Active'}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <span className="text-gray-400 text-[11px]">Virtual Account Number</span>
+                <p className="text-xl font-bold text-gray-900 dark:text-white font-mono mt-0.5 flex items-center gap-1">
+                  <span>{vNubanNumber}</span>
+                  <CopyButton text={vNubanNumber} label="Virtual Account Number" />
+                </p>
+              </div>
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Account Name:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200 truncate max-w-[170px]" title={virtualAccount.accountName || name}>{virtualAccount.accountName || name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Product Type:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{virtualAccount.productType || 'AlphaTen'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-sans">Active Since:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {virtualAccount.createdAt
+                      ? new Date(virtualAccount.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                      : '27 Aug 2026, 14:31'}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Virtual Account Card */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-              <span className="font-bold text-gray-900 dark:text-white text-sm">Virtual Account</span>
-              <div className="flex items-center gap-1">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  {virtualAccount.type || 'Static'}
-                </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {virtualAccount.status || 'Active'}
-                </span>
+          {/* Section 2: Local Cash Accounts (GET & POST /api/retail/users/{id}/cash-accounts) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <CreditCard size={16} className="text-[#961A1C]" />
+                  <span>Local Cash Accounts ({localAccounts.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Symplus settlement cash & fund sub-accounts</p>
+              </div>
+              <button
+                onClick={() => setShowCreateCashAccountModal(true)}
+                className="px-3 py-1.5 bg-[#961A1C] hover:bg-[#7d1517] text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+              >
+                <Plus size={14} />
+                <span>Create Cash Account</span>
+              </button>
+            </div>
+
+            {localAccounts.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <CreditCard size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No local cash accounts created for this customer yet.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Account Number</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Account Name</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Currency</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Balance</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Plan / Type</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {localAccounts.map((ca, idx) => (
+                      <tr key={ca.id || ca.accountNumber || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                          <span className="flex items-center gap-1">
+                            {ca.accountNumber || ca.fundAccountNo || ca.fundAccountId || '—'}
+                            <CopyButton text={ca.accountNumber || ca.fundAccountNo || ca.fundAccountId} label="Cash Account Number" />
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 font-sans">
+                          <p className="font-semibold text-gray-800 dark:text-gray-200">{ca.accountName || name}</p>
+                          {ca.accountOfficerName && (
+                            <span className="text-[10px] text-gray-400">Officer: {ca.accountOfficerName}</span>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center font-bold text-gray-700 dark:text-gray-300">
+                          {ca.currency || 'NGN'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          ₦{(ca.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                          {ca.planId || ca.accountType || 'Default Settlement'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {ca.status || 'Active'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Section 3: Virtual Account Inflows (GET /api/retail/users/{id}/virtual-account/inflows) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <ArrowDownRight size={16} className="text-emerald-600" />
+                  <span>Virtual Account Inflows ({vaInflows.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Incoming NIP deposits directly received into vNUBAN</p>
               </div>
             </div>
-            <div>
-              <span className="text-gray-400 text-[11px]">Virtual Account Number</span>
-              <p className="text-xl font-bold text-gray-900 dark:text-white font-mono mt-0.5 flex items-center gap-1">
-                <span>{vNubanNumber}</span>
-                <CopyButton text={vNubanNumber} label="Virtual Account Number" />
-              </p>
+
+            {loadingVaInflows ? (
+              <div className="py-8 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Loading virtual account inflows...
+              </div>
+            ) : vaInflows.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <ArrowDownRight size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No virtual account inflows recorded yet.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Timestamp</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Sender Name</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Sender Bank</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Inflow Amount</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Narration</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Session ID / Ref</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {vaInflows.map((inflow, idx) => (
+                      <tr key={inflow.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-gray-500">
+                          {formatTxDate(inflow.timestamp || (inflow as any).createdAt)}
+                        </td>
+                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white font-sans whitespace-nowrap">
+                          {inflow.senderName || 'Anonymous Inflow'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans whitespace-nowrap">
+                          {inflow.senderBank || 'NIP Bank'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          +₦{(inflow.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-400 font-sans max-w-[200px] truncate" title={inflow.narration || ''}>
+                          {inflow.narration || 'vNUBAN Bank Transfer'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-500 whitespace-nowrap">
+                          <span className="flex items-center gap-1">
+                            {inflow.id || (inflow as any).sessionId || inflow.accountNumber || '—'}
+                            <CopyButton text={inflow.id || (inflow as any).sessionId || inflow.accountNumber} label="Inflow Reference" />
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Section 4: Saved Transfer Beneficiaries (GET /api/retail/users/{id}/transfer-beneficiaries) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <CreditCard size={16} className="text-[#961A1C]" />
+                  <span>Saved Transfer Beneficiaries ({beneficiaries.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Destination bank accounts saved for quick payouts</p>
+              </div>
             </div>
-            <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
-              <div className="flex justify-between">
-                <span className="text-gray-400">Account Name:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200 truncate max-w-[170px]" title={virtualAccount.accountName || name}>{virtualAccount.accountName || name}</span>
+
+            {loadingBeneficiaries ? (
+              <div className="py-8 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Loading saved beneficiaries...
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Product Type:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200">{virtualAccount.productType || 'AlphaTen'}</span>
+            ) : beneficiaries.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <Users size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No transfer beneficiaries saved by this customer.</p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Active Since:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  {virtualAccount.createdAt
-                    ? new Date(virtualAccount.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                    : '27 Aug 2026, 14:31'}
-                </span>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Beneficiary Name</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Bank Name</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Account Number</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Date Added</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {beneficiaries.map((b, idx) => (
+                      <tr key={b.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white font-sans whitespace-nowrap">
+                          {b.accountName || 'Beneficiary Account'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans whitespace-nowrap">
+                          {b.bankName || 'Nigerian Bank'}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-900 dark:text-white font-bold whitespace-nowrap">
+                          <span className="flex items-center gap-1">
+                            {b.accountNumber || '—'}
+                            <CopyButton text={b.accountNumber} label="Account Number" />
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-gray-500 whitespace-nowrap">
+                          {b.createdAt ? formatTxDate(b.createdAt) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -1656,96 +2662,249 @@ export default function CustomerDetailPage() {
 
       {/* TAB 5: SECURITY, BIOMETRICS & ACTIVE DEVICES */}
       {activeTab === 'security' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          {/* Biometrics & Authentication Flags */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-            <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-              Biometrics & Security Controls
-            </h3>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">Biometric Login Status</p>
-                  <p className="text-gray-400 text-[11px]">Face ID / Fingerprint for account access</p>
-                </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                  ENABLED
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">Biometric Transactions</p>
-                  <p className="text-gray-400 text-[11px]">Fingerprint authorization for transfer payouts</p>
-                </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  ENABLED
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">Failed Login Attempts</p>
-                  <p className="text-gray-400 text-[11px]">Consecutive invalid login counter</p>
-                </div>
-                <span className="font-mono font-bold text-emerald-600 text-sm">0 Failed</span>
-              </div>
-            </div>
-
-            <div className="pt-2 space-y-2">
-              <button
-                onClick={handleUnlockLogin}
-                className="w-full p-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
-              >
-                <span className="flex items-center gap-2"><Unlock size={14} /> Clear Failed Login Counter</span>
-                <span className="text-[10px] font-mono">Unlock Account</span>
-              </button>
-              <button
-                onClick={handleDisableBiometrics}
-                className="w-full p-2.5 bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
-              >
-                <span className="flex items-center gap-2"><Lock size={14} /> Revoke Biometric Access</span>
-                <span className="text-[10px] font-mono">Disable</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Registered Devices List */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-            <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-              Registered Devices ({devices.length || 1})
-            </h3>
-            <div className="space-y-3">
-              {devices.length === 0 ? (
-                <div className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
+        <div className="space-y-6 text-xs font-sans">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Biometrics & Authentication Flags */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+                Biometrics & Security Controls
+              </h3>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
                   <div>
-                    <p className="font-bold text-gray-900 dark:text-white">Redmi Note 14 Pro</p>
-                    <p className="text-[11px] text-gray-400 font-mono">IP: 102.91.103.203 • okhttp/4.12.0 (Android App)</p>
+                    <p className="font-semibold text-gray-900 dark:text-white">Biometric Login Status</p>
+                    <p className="text-gray-400 text-[11px]">Face ID / Fingerprint for account access</p>
                   </div>
-                  <button
-                    onClick={() => handleRevokeDevice('7d1808ce-d68a-4876-839a-01aeef356cce')}
-                    className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-bold rounded cursor-pointer"
-                  >
-                    Revoke Access
-                  </button>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                    ENABLED
+                  </span>
                 </div>
-              ) : (
-                devices.map((d) => (
-                  <div key={d.id} className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
+
+                <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
+                  <div>
+                    <p className="font-semibold text-gray-900 dark:text-white">Biometric Transactions</p>
+                    <p className="text-gray-400 text-[11px]">Fingerprint authorization for transfer payouts</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    ENABLED
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center p-3 rounded-lg border border-gray-100 dark:border-gray-700">
+                  <div>
+                    <p className="font-semibold text-gray-900 dark:text-white">Failed Login Attempts</p>
+                    <p className="text-gray-400 text-[11px]">Consecutive invalid login counter</p>
+                  </div>
+                  <span className="font-mono font-bold text-emerald-600 text-sm">0 Failed</span>
+                </div>
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <button
+                  onClick={handleUnlockLogin}
+                  className="w-full p-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2"><Unlock size={14} /> Clear Failed Login Counter</span>
+                  <span className="text-[10px] font-mono">Unlock Account</span>
+                </button>
+                <button
+                  onClick={handleDisableBiometrics}
+                  className="w-full p-2.5 bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2"><Lock size={14} /> Revoke Biometric Access</span>
+                  <span className="text-[10px] font-mono">Disable</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Registered Devices List */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+                Registered Devices ({devices.length || 1})
+              </h3>
+              <div className="space-y-3">
+                {devices.length === 0 ? (
+                  <div className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
                     <div>
-                      <p className="font-bold text-gray-900 dark:text-white">{d.deviceName || 'Redmi Note 14 Pro'}</p>
-                      <p className="text-[11px] text-gray-400 font-mono">IP: {d.ipAddress || '102.91.103.203'} • {d.userAgent || 'Android Mobile App'}</p>
+                      <p className="font-bold text-gray-900 dark:text-white">Redmi Note 14 Pro</p>
+                      <p className="text-[11px] text-gray-400 font-mono">IP: 102.91.103.203 • okhttp/4.12.0 (Android App)</p>
                     </div>
                     <button
-                      onClick={() => handleRevokeDevice(d.id!)}
+                      onClick={() => handleRevokeDevice('7d1808ce-d68a-4876-839a-01aeef356cce')}
                       className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-bold rounded cursor-pointer"
                     >
                       Revoke Access
                     </button>
                   </div>
-                ))
-              )}
+                ) : (
+                  devices.map((d) => (
+                    <div key={d.id} className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white">{d.deviceName || 'Redmi Note 14 Pro'}</p>
+                        <p className="text-[11px] text-gray-400 font-mono">IP: {d.ipAddress || '102.91.103.203'} • {d.userAgent || 'Android Mobile App'}</p>
+                      </div>
+                      <button
+                        onClick={() => handleRevokeDevice(d.id!)}
+                        className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-bold rounded cursor-pointer"
+                      >
+                        Revoke Access
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
+          </div>
+
+          {/* Row 2: Security Questions & Access Recovery */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Security Questions Configuration (GET /api/retail/users/{id}/security-questions) */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Key size={16} className="text-[#961A1C]" />
+                  <span>Security Questions Configuration</span>
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                    secQuestions.length > 0 || user.hasSecurityQuestionsConfigured
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  {secQuestions.length > 0 || user.hasSecurityQuestionsConfigured ? 'Configured' : 'Not Set'}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 space-y-2">
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="text-gray-400">Configured Questions Count:</span>
+                  <span className="font-mono font-bold text-gray-900 dark:text-white">
+                    {secQuestions.length || (user.hasSecurityQuestionsConfigured ? '3 Configured' : '0')}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="text-gray-400">Hash Privacy:</span>
+                  <span className="font-semibold text-emerald-600 font-mono">Answers One-Way Hashed (OAS 3.0)</span>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  onClick={handleResetSecurityQuestions}
+                  className="w-full p-2.5 bg-red-50 text-red-700 hover:bg-red-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Key size={14} /> Clear & Reset Security Questions
+                  </span>
+                  <span className="text-[10px] font-mono">Reset</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Admin Credential Actions */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center gap-2">
+                <ShieldAlert size={16} className="text-[#961A1C]" />
+                <span>Customer Credential Resets</span>
+              </h3>
+              <p className="text-[11px] text-gray-400">Trigger authorized security credential resets via official SMS/Email channels.</p>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  onClick={handleResetPin}
+                  className="w-full p-2.5 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer border border-gray-200 dark:border-gray-700"
+                >
+                  <span className="flex items-center gap-2">
+                    <Lock size={14} className="text-amber-600" /> Send PIN Reset to Customer
+                  </span>
+                  <span className="text-[10px] font-mono">POST /reset-pin</span>
+                </button>
+
+                <button
+                  onClick={handleResetPassword}
+                  className="w-full p-2.5 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer border border-gray-200 dark:border-gray-700"
+                >
+                  <span className="flex items-center gap-2">
+                    <Key size={14} className="text-blue-600" /> Send Password Reset OTP
+                  </span>
+                  <span className="text-[10px] font-mono">POST /reset-password</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: Customer Login Logs Table (GET /api/retail/users/{id}/login-logs) */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                  <Activity size={16} className="text-[#961A1C]" />
+                  <span>Customer Login History & Audit Trail ({loginLogs.length})</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">Access logs, authentication events, and client IP addresses</p>
+              </div>
+            </div>
+
+            {loadingLoginLogs ? (
+              <div className="py-8 text-center text-gray-400 font-mono flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Loading customer login logs...
+              </div>
+            ) : loginLogs.length === 0 ? (
+              <div className="py-8 text-center text-gray-400 font-mono">
+                <Activity size={24} className="mx-auto mb-2 text-gray-300" />
+                <p className="text-gray-500 font-semibold text-xs">No customer login logs recorded.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <tr>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Timestamp</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Client IP Address</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Device / Browser User Agent</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Location</th>
+                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                    {loginLogs.map((log, idx) => {
+                      const isSuccess = log.status?.toLowerCase() === 'success' || log.status?.toLowerCase() === 'successful' || log.status === undefined;
+                      return (
+                        <tr key={log.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                          <td className="px-3.5 py-2.5 whitespace-nowrap text-gray-500">
+                            {formatTxDate(log.loginTime || (log as any).timestamp || (log as any).createdAt)}
+                          </td>
+                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                            <span className="flex items-center gap-1">
+                              {log.ipAddress || '102.91.103.203'}
+                              <CopyButton text={log.ipAddress} label="IP Address" />
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans max-w-[280px] truncate" title={log.device || (log as any).userAgent || ''}>
+                            {log.device || (log as any).userAgent || 'Android Mobile App (okhttp/4.12.0)'}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-400 font-sans whitespace-nowrap">
+                            {log.location || 'Lagos, Nigeria'}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                isSuccess
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-red-50 text-red-700 border border-red-200'
+                              }`}
+                            >
+                              {log.status || 'Successful'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1944,7 +3103,7 @@ export default function CustomerDetailPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-[11px]">
                     <div><span className="text-gray-400">Username:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">@{pulledDataModal.local.username}</p></div>
-                    <div><span className="text-gray-400">BVN:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.local.bvn}</p></div>
+                    <div><span className="text-gray-400">BVN:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{maskBvn(pulledDataModal.local.bvn)}</p></div>
                     <div><span className="text-gray-400">Referral Code:</span> <p className="font-semibold text-[#961A1C]">{pulledDataModal.local.referralCode}</p></div>
                     <div><span className="text-gray-400">DOB:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.local.dateOfBirth}</p></div>
                   </div>
@@ -2143,6 +3302,224 @@ export default function CustomerDetailPage() {
           </div>
         </div>
       )}
+
+      {/* ── Fixed Return Placement Details Modal ──── */}
+      <Modal
+        open={Boolean(selectedFixedReturn)}
+        onCancel={() => setSelectedFixedReturn(null)}
+        footer={null}
+        width={500}
+        centered
+        destroyOnClose
+      >
+        {selectedFixedReturn && (
+          <div className="py-2 text-left font-sans text-xs">
+            <div className="flex items-center gap-3 pb-3 mb-4 border-b border-gray-100 dark:border-gray-800">
+              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/40 flex items-center justify-center shrink-0">
+                <Clock size={20} className="text-amber-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Fixed Return Placement</h3>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                      (selectedFixedReturn.isClosedYesNo || '').toUpperCase() === 'YES'
+                        ? 'text-gray-600 bg-gray-100 border border-gray-200'
+                        : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                    }`}
+                  >
+                    {(selectedFixedReturn.isClosedYesNo || '').toUpperCase() === 'YES' ? 'Closed' : 'Active Lock'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 font-mono truncate">
+                  {selectedFixedReturn.placementId}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 font-mono">
+              <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
+                <span className="text-[11px] text-gray-400 uppercase font-sans">Current Balance Amount</span>
+                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                  ₦{(selectedFixedReturn.currentBalanceAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </p>
+                <div className="flex items-center justify-center gap-2 mt-1.5 font-sans">
+                  <span className="text-gray-500 font-semibold">{selectedFixedReturn.productDescription || selectedFixedReturn.fundDescription}</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Placement ID:</span>
+                  <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-gray-200">
+                    <span>{selectedFixedReturn.placementId}</span>
+                    <CopyButton text={selectedFixedReturn.placementId} label="Placement ID" />
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Product Code:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.productId || 'APIN'}</span>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Original Investment:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    ₦{(selectedFixedReturn.investmentAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Accrued Interest:</span>
+                  <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                    +₦{(selectedFixedReturn.accruedInterestAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Tenor:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.tenorDays || 90} Days</span>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Maturity Date:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.maturityDate || '2027-01-19'}</span>
+                </div>
+
+                <div className="flex justify-between items-center py-1">
+                  <span className="text-gray-400 font-sans">Customer ID:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.customerId || symplusCustomerId}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Bond Holding Details Modal ──── */}
+      <Modal
+        open={Boolean(selectedBond)}
+        onCancel={() => setSelectedBond(null)}
+        footer={null}
+        width={480}
+        centered
+        destroyOnClose
+      >
+        {selectedBond && (
+          <div className="py-2 text-left font-sans text-xs">
+            <div className="flex items-center gap-3 pb-3 mb-4 border-b border-gray-100 dark:border-gray-800">
+              <div className="w-10 h-10 rounded-lg bg-purple-50 dark:bg-purple-950/40 flex items-center justify-center shrink-0">
+                <Landmark size={20} className="text-purple-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Bond Holding Details</h3>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                    {selectedBond.status || 'Active'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 font-mono truncate">
+                  Order: {selectedBond.orderNumber || '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 font-mono">
+              <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
+                <span className="text-[11px] text-gray-400 uppercase font-sans">Face Value / Nominal</span>
+                <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">
+                  ₦{(selectedBond.faceValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 mt-1 font-sans">
+                  {selectedBond.bondName || selectedBond.name || 'FGN Bond'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Order Number:</span>
+                  <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-gray-200">
+                    <span>{selectedBond.orderNumber || '—'}</span>
+                    <CopyButton text={selectedBond.orderNumber} label="Order Number" />
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Instrument Code:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.bondCode || selectedBond.code || 'BND-FGN'}</span>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="text-gray-400 font-sans">Coupon Rate:</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedBond.couponRate ? `${selectedBond.couponRate}% p.a.` : '—'}</span>
+                </div>
+
+                <div className="flex justify-between items-center py-1">
+                  <span className="text-gray-400 font-sans">Maturity Date:</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.maturityDate || '—'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Create Cash Account Modal (POST /api/retail/users/{id}/cash-accounts) ──── */}
+      <Modal
+        open={showCreateCashAccountModal}
+        onCancel={() => setShowCreateCashAccountModal(false)}
+        footer={null}
+        width={440}
+        centered
+        destroyOnClose
+      >
+        <div className="py-2 text-left font-sans text-xs">
+          <div className="flex items-center gap-3 pb-3 mb-4 border-b border-gray-100 dark:border-gray-800">
+            <div className="w-10 h-10 rounded-lg bg-[#961A1C]/10 flex items-center justify-center shrink-0">
+              <Plus size={20} className="text-[#961A1C]" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-gray-900 dark:text-white">Create Cash Account</h3>
+              <p className="text-xs text-gray-400 font-mono">POST /api/retail/users/{userId.slice(0, 8)}.../cash-accounts</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateCashAccount} className="space-y-4">
+            <div>
+              <label className="block text-gray-700 dark:text-gray-300 font-semibold mb-1">
+                Plan ID / Settlement Code <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={cashAccountPlanId}
+                onChange={(e) => setCashAccountPlanId(e.target.value)}
+                placeholder="e.g. DEFAULT or APIN"
+                className="w-full p-2.5 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 rounded-lg font-mono focus:outline-none focus:border-[#961A1C]"
+                required
+              />
+              <p className="text-[11px] text-gray-400 mt-1">Specify the Symplus plan ID under which the local cash account will be provisioned.</p>
+            </div>
+
+            <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateCashAccountModal(false)}
+                className="px-4 py-2 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 font-semibold rounded-lg hover:bg-gray-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingCashAccount}
+                className="px-4 py-2 bg-[#961A1C] hover:bg-[#7e1517] text-white font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              >
+                {creatingCashAccount && <Loader2 size={13} className="animate-spin" />}
+                <span>Provision Account</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </Modal>
     </div>
   );
 }

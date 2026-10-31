@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { Pagination, Modal, Select, Drawer, Switch } from 'antd';
 import {
   Headphones,
   MessageSquare,
-  CheckCircle,
   Clock,
   Search,
   Plus,
@@ -14,27 +13,23 @@ import {
   AlertTriangle,
   X,
   Send,
-  FileText,
   Trash2,
   Edit3,
-  CreditCard,
   Mail,
   User,
   Copy,
   Check,
   RefreshCw,
-  ExternalLink,
   Eye,
   Wallet,
   ArrowUpRight,
   ArrowDownLeft,
-  Shield,
   Layers,
   Sparkles,
-  ChevronRight,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
+  useGetAdminUsersQuery,
   useGetSupportCasesQuery,
   useGetSupportCaseByIdQuery,
   useAssignSupportCaseMutation,
@@ -46,7 +41,9 @@ import {
   useUpdateSupportCategoryMutation,
   useDeleteSupportCategoryMutation,
   useGetSupportMacrosQuery,
-  SupportCase,
+  AdminUser,
+  AdminUsersResponse,
+  SupportCaseStatus,
   SupportCaseDetails,
   SupportCategory,
   SupportMacro,
@@ -92,6 +89,30 @@ function priorityBadgeColor(priority: string) {
   return 'text-gray-700 bg-gray-50 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700';
 }
 
+function extractAdminUsers(response: { data?: AdminUsersResponse } | undefined): AdminUser[] {
+  const raw = response?.data;
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw as AdminUser[];
+  if (Array.isArray(raw.users)) return raw.users;
+  if (Array.isArray(raw.items)) return raw.items;
+  if (Array.isArray(raw.data)) return raw.data;
+  return [];
+}
+
+function extractListItems<T>(value: T[] | { items?: T[]; data?: T[] } | undefined): T[] {
+  if (!value) return [];
+  return Array.isArray(value) ? value : value.items || value.data || [];
+}
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null || !('data' in error)) return fallback;
+  const data = error.data;
+  if (typeof data !== 'object' || data === null) return fallback;
+  if ('statusMessage' in data && typeof data.statusMessage === 'string') return data.statusMessage;
+  if ('message' in data && typeof data.message === 'string') return data.message;
+  return fallback;
+}
+
 function statusBadgeColor(status: string) {
   const s = (status || '').toLowerCase();
   if (s === 'resolved' || s === 'done') {
@@ -100,14 +121,11 @@ function statusBadgeColor(status: string) {
   if (s === 'open') {
     return 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-800';
   }
-  if (s.includes('waitingoncustomer')) {
+  if (s.includes('waitingonyou')) {
     return 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400 border border-purple-200 dark:border-purple-800';
   }
-  if (s.includes('waitingonus') || s === 'pending') {
+  if (s.includes('waitingonus')) {
     return 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800';
-  }
-  if (s === 'escalated') {
-    return 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800';
   }
   return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700';
 }
@@ -129,16 +147,9 @@ function SupportContent() {
   const toast = useToast();
 
   const tabParam = searchParams?.get('tab');
-  const [activeTab, setActiveTab] = useState<'tickets' | 'categories' | 'macros'>('tickets');
-
-  useEffect(() => {
-    if (tabParam === 'categories') setActiveTab('categories');
-    else if (tabParam === 'macros') setActiveTab('macros');
-    else setActiveTab('tickets');
-  }, [tabParam]);
+  const activeTab = tabParam === 'categories' || tabParam === 'macros' ? tabParam : 'tickets';
 
   const handleTabChange = (tab: 'tickets' | 'categories' | 'macros') => {
-    setActiveTab(tab);
     router.push(`${pathname}?tab=${tab}`);
   };
 
@@ -146,8 +157,9 @@ function SupportContent() {
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [priorityFilter, setPriorityFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | SupportCaseStatus>('All');
+  const [assignedAdminUserId, setAssignedAdminUserId] = useState('');
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
   // Category Modal State
@@ -157,14 +169,19 @@ function SupportContent() {
 
   // RTK Query Hooks
   const { data: casesData, isFetching: isFetchingCases, isError: isCasesError, refetch: refetchCases } = useGetSupportCasesQuery({
-    pageNumber,
+    page: pageNumber,
     pageSize,
     status: statusFilter !== 'All' ? statusFilter : undefined,
     search: search.trim() || undefined,
+    assignedAdminUserId: assignedAdminUserId || undefined,
+    overdueOnly: overdueOnly || undefined,
   });
+  const { data: adminUsersData, isLoading: isLoadingAdmins, isError: isAdminsError, refetch: refetchAdminUsers } =
+    useGetAdminUsersQuery({ pageNumber: 1, pageSize: 100 });
+  const adminUsers = useMemo(() => extractAdminUsers(adminUsersData), [adminUsersData]);
 
   const { data: categoriesData, isFetching: isFetchingCategories, refetch: refetchCategories } = useGetSupportCategoriesQuery();
-  const { data: macrosData, isFetching: isFetchingMacros, refetch: refetchMacros } = useGetSupportMacrosQuery();
+  const { data: macrosData, refetch: refetchMacros } = useGetSupportMacrosQuery();
 
   const [createCategory, { isLoading: isCreatingCategory }] = useCreateSupportCategoryMutation();
   const [updateCategory, { isLoading: isUpdatingCategory }] = useUpdateSupportCategoryMutation();
@@ -172,45 +189,28 @@ function SupportContent() {
 
   // Normalized cases list
   const rawCases = casesData?.data;
-  const casesList: SupportCase[] = Array.isArray(rawCases)
-    ? rawCases
-    : Array.isArray((rawCases as any)?.items)
-    ? (rawCases as any).items
-    : Array.isArray((rawCases as any)?.data)
-    ? (rawCases as any).data
-    : [];
+  const casesList = useMemo(() => extractListItems(rawCases), [rawCases]);
+  const totalCasesCount = (!Array.isArray(rawCases) ? rawCases?.totalCount : undefined) ?? casesList.length;
 
-  const totalCasesCount = (rawCases as any)?.totalCount ?? casesList.length;
+  const categoriesList = useMemo(
+    () => extractListItems(categoriesData?.data),
+    [categoriesData?.data]
+  );
+  const macrosList = useMemo(
+    () => extractListItems(macrosData?.data),
+    [macrosData?.data]
+  );
 
-  const categoriesList: SupportCategory[] = Array.isArray(categoriesData?.data)
-    ? categoriesData.data
-    : Array.isArray((categoriesData?.data as any)?.items)
-    ? (categoriesData?.data as any).items
-    : [];
-
-  const macrosList: SupportMacro[] = Array.isArray(macrosData?.data)
-    ? macrosData.data
-    : Array.isArray((macrosData?.data as any)?.items)
-    ? (macrosData?.data as any).items
-    : [];
-
-  // Filtered cases by priority locally if set
-  const filteredCases = useMemo(() => {
-    if (priorityFilter === 'All') return casesList;
-    return casesList.filter((c) => (c.priority || '').toLowerCase() === priorityFilter.toLowerCase());
-  }, [casesList, priorityFilter]);
+  const filteredCases = casesList;
 
   // Analytics Stats
   const openCasesCount = useMemo(
-    () => casesList.filter((c) => {
-      const s = (c.status || '').toLowerCase();
-      return s === 'open' || s.includes('waitingonus') || s === 'pending';
-    }).length,
+    () => casesList.filter((c) => c.status !== 'Resolved').length,
     [casesList]
   );
 
-  const criticalCount = useMemo(
-    () => casesList.filter((c) => (c.priority || '').toLowerCase() === 'critical' || (c.priority || '').toLowerCase() === 'high').length,
+  const overdueCasesCount = useMemo(
+    () => casesList.filter((c) => c.isOverdue === true).length,
     [casesList]
   );
 
@@ -237,8 +237,8 @@ function SupportContent() {
       setEditingCategory(null);
       setCategoryForm({ code: '', title: '', description: '', isActive: true });
       refetchCategories();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || err?.data?.message || 'Failed to save category.', 'Error');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to save category.'), 'Error');
     }
   };
 
@@ -248,8 +248,8 @@ function SupportContent() {
         await deleteCategory(id).unwrap();
         toast.success('Support category deleted.', 'Category Deleted');
         refetchCategories();
-      } catch (err: any) {
-        toast.error(err?.data?.statusMessage || err?.data?.message || 'Failed to delete category.', 'Error');
+      } catch (error: unknown) {
+        toast.error(getApiErrorMessage(error, 'Failed to delete category.'), 'Error');
       }
     }
   };
@@ -264,7 +264,7 @@ function SupportContent() {
             Customer Support Desk
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Monitor customer inquiries, manage ticket priorities, agent assignments, and customer wallet diagnostics
+            Review customer inquiries, assign cases, send responses, and track case status
           </p>
         </div>
 
@@ -272,6 +272,7 @@ function SupportContent() {
           <button
             onClick={() => {
               refetchCases();
+              refetchAdminUsers();
               refetchCategories();
               refetchMacros();
             }}
@@ -308,16 +309,16 @@ function SupportContent() {
           subText="Recorded customer inquiry cases"
         />
         <StatCard
-          cardTitle="Open & In-Progress"
+          cardTitle="Unresolved on This Page"
           value={isFetchingCases ? '—' : String(openCasesCount)}
           icon={<Clock size={14} className="text-[#961A1C]" />}
-          subText="Awaiting support team response"
+          subText="Open cases in the current result page"
         />
         <StatCard
-          cardTitle="Critical & High"
-          value={isFetchingCases ? '—' : String(criticalCount)}
+          cardTitle="Overdue on This Page"
+          value={isFetchingCases ? '—' : String(overdueCasesCount)}
           icon={<AlertTriangle size={14} className="text-[#961A1C]" />}
-          subText="High urgency customer tickets"
+          subText="Cases flagged overdue in this result page"
         />
         <StatCard
           cardTitle="Active Categories"
@@ -404,8 +405,10 @@ function SupportContent() {
               <Select
                 size="small"
                 value={statusFilter}
-                onChange={(val) => {
-                  setStatusFilter(val);
+                onChange={(val: string) => {
+                  if (val === 'All' || val === 'Open' || val === 'WaitingOnUs' || val === 'WaitingOnYou' || val === 'Resolved') {
+                    setStatusFilter(val);
+                  }
                   setPageNumber(1);
                 }}
                 className="w-36 text-xs"
@@ -413,37 +416,56 @@ function SupportContent() {
                   { value: 'All', label: 'All Statuses' },
                   { value: 'Open', label: 'Open' },
                   { value: 'WaitingOnUs', label: 'Waiting On Us' },
-                  { value: 'WaitingOnCustomer', label: 'Waiting On Customer' },
+                  { value: 'WaitingOnYou', label: 'Waiting On Customer' },
                   { value: 'Resolved', label: 'Resolved' },
-                  { value: 'Escalated', label: 'Escalated' },
                 ]}
               />
 
-              {/* Priority Filter */}
               <Select
                 size="small"
-                value={priorityFilter}
+                value={assignedAdminUserId || 'All'}
                 onChange={(val) => {
-                  setPriorityFilter(val);
+                  setAssignedAdminUserId(val === 'All' ? '' : val);
                   setPageNumber(1);
                 }}
-                className="w-32 text-xs"
+                className="w-48 text-xs"
                 options={[
-                  { value: 'All', label: 'All Priorities' },
-                  { value: 'Critical', label: 'Critical' },
-                  { value: 'High', label: 'High' },
-                  { value: 'Medium', label: 'Medium' },
-                  { value: 'Low', label: 'Low' },
+                  { value: 'All', label: 'All assignees' },
+                  ...adminUsers.map((admin) => ({
+                    value: admin.id,
+                    label: `${admin.firstName} ${admin.lastName}`.trim() || admin.email,
+                  })),
                 ]}
+                loading={isLoadingAdmins}
+                disabled={isAdminsError}
               />
+              {isAdminsError && (
+                <span role="alert" className="text-[11px] text-red-600">
+                  Could not load assignees. Use Refresh to retry.
+                </span>
+              )}
+
+              <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={overdueOnly}
+                  onChange={(event) => {
+                    setOverdueOnly(event.target.checked);
+                    setPageNumber(1);
+                  }}
+                  className="rounded border-gray-300 text-[#961A1C] focus:ring-[#961A1C]"
+                />
+                Overdue only
+              </label>
 
               {/* Reset Filters */}
-              {(search || statusFilter !== 'All' || priorityFilter !== 'All') && (
+              {(search || statusFilter !== 'All' || assignedAdminUserId || overdueOnly) && (
                 <button
                   onClick={() => {
                     setSearch('');
                     setStatusFilter('All');
-                    setPriorityFilter('All');
+                    setAssignedAdminUserId('');
+                    setOverdueOnly(false);
                     setPageNumber(1);
                   }}
                   className="text-[11px] text-gray-500 hover:text-[#961A1C] underline font-medium cursor-pointer"
@@ -453,7 +475,7 @@ function SupportContent() {
               )}
 
               <div className="ml-auto text-[11px] text-gray-400 font-mono">
-                {filteredCases.length} {filteredCases.length === 1 ? 'ticket' : 'tickets'}
+                {totalCasesCount.toLocaleString()} {totalCasesCount === 1 ? 'ticket' : 'tickets'}
               </div>
             </div>
 
@@ -564,40 +586,41 @@ function SupportContent() {
                             <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[260px]">
                               <div className="flex items-center gap-1.5 mb-1">
                                 <span className="font-mono text-[10px] font-bold text-[#961A1C] bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 px-1.5 py-0.2 rounded">
-                                  {ticket.ticketNumber || ticket.id?.slice(0, 8)}
+                                  {ticket.ticketNumber || ticket.caseNumber || ticket.id?.slice(0, 8)}
                                 </span>
-                                {ticket.categoryName && (
+                                {(ticket.categoryName || ticket.categoryCode || ticket.category) && (
                                   <span className="text-[10px] text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.2 rounded font-medium">
-                                    {ticket.categoryName}
+                                    {ticket.categoryName || ticket.categoryCode || ticket.category}
                                   </span>
                                 )}
                               </div>
                               <button
-                                onClick={() => setSelectedCaseId(ticket.id)}
+                                onClick={() => ticket.id && setSelectedCaseId(ticket.id)}
+                                disabled={!ticket.id}
                                 className="font-medium text-xs text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block max-w-sm cursor-pointer"
-                                title={ticket.subject}
+                                title={ticket.subject || ticket.caseNumber || 'Ticket details unavailable'}
                               >
-                                {ticket.subject}
+                                {ticket.subject || ticket.caseNumber || 'Support case'}
                               </button>
                             </td>
 
                             {/* Priority */}
                             <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priorityBadgeColor(
-                                  ticket.priority
-                                )}`}
-                              >
-                                {ticket.priority === 'Critical' && <AlertTriangle size={10} />}
-                                <span>{ticket.priority}</span>
-                              </span>
+                              {ticket.priority ? (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priorityBadgeColor(ticket.priority)}`}
+                                >
+                                  {ticket.priority === 'Critical' && <AlertTriangle size={10} />}
+                                  <span>{ticket.priority}</span>
+                                </span>
+                              ) : '—'}
                             </td>
 
                             {/* Status */}
                             <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${statusBadgeColor(
-                                  ticket.status
+                                  ticket.status || ''
                                 )}`}
                               >
                                 <span className="w-1.5 h-1.5 rounded-full bg-current" />
@@ -607,9 +630,9 @@ function SupportContent() {
 
                             {/* Assigned Agent */}
                             <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                              {ticket.assignedTo ? (
-                                <span className="truncate max-w-[140px] block" title={ticket.assignedTo}>
-                                  {ticket.assignedTo}
+                              {ticket.assignedTo || ticket.assignedAdminUserId ? (
+                                <span className="truncate max-w-[140px] block" title={ticket.assignedTo || ticket.assignedAdminUserId}>
+                                  {ticket.assignedTo || adminUsers.find((admin) => admin.id === ticket.assignedAdminUserId)?.email || ticket.assignedAdminUserId}
                                 </span>
                               ) : (
                                 <span className="text-gray-400 italic">Unassigned</span>
@@ -635,7 +658,9 @@ function SupportContent() {
                             {/* Action */}
                             <td className="px-3 py-2 text-center align-middle border-b border-gray-200 dark:border-gray-800 whitespace-nowrap">
                               <button
-                                onClick={() => setSelectedCaseId(ticket.id)}
+                                onClick={() => ticket.id && setSelectedCaseId(ticket.id)}
+                                disabled={!ticket.id}
+                                title={!ticket.id ? 'The API did not return the case ID required to open details.' : 'View case details'}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-[#961A1C] dark:hover:text-[#e05557] transition cursor-pointer"
                               >
                                 <Eye size={12} />
@@ -693,7 +718,7 @@ function SupportContent() {
             {categoriesList.length === 0 ? (
               <div className="py-16 text-center text-gray-400 text-xs">
                 <Layers size={32} className="mx-auto mb-2 opacity-30" />
-                <span>No support categories found. Click "Add Category" to create one.</span>
+                <span>No support categories found. Click &quot;Add Category&quot; to create one.</span>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -815,6 +840,9 @@ function SupportContent() {
           caseId={selectedCaseId}
           onClose={() => setSelectedCaseId(null)}
           macros={macrosList}
+          adminUsers={adminUsers}
+          isLoadingAdmins={isLoadingAdmins}
+          isAdminsError={isAdminsError}
         />
       )}
 
@@ -926,13 +954,19 @@ function CaseDetailsDrawer({
   caseId,
   onClose,
   macros,
+  adminUsers,
+  isLoadingAdmins,
+  isAdminsError,
 }: {
   caseId: string;
   onClose: () => void;
   macros: SupportMacro[];
+  adminUsers: AdminUser[];
+  isLoadingAdmins: boolean;
+  isAdminsError: boolean;
 }) {
   const toast = useToast();
-  const { data, isFetching, refetch } = useGetSupportCaseByIdQuery(caseId);
+  const { data, isFetching, isError, refetch } = useGetSupportCaseByIdQuery(caseId);
   const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdateSupportCaseStatusMutation();
   const [assignCase, { isLoading: isAssigning }] = useAssignSupportCaseMutation();
   const [addNote, { isLoading: isAddingNote }] = useAddSupportNoteMutation();
@@ -940,40 +974,51 @@ function CaseDetailsDrawer({
 
   const [noteText, setNoteText] = useState('');
   const [isCustomerVisible, setIsCustomerVisible] = useState(false);
-  const [assigneeEmail, setAssigneeEmail] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
   const [selectedMacroCode, setSelectedMacroCode] = useState('');
   const [copiedAcc, setCopiedAcc] = useState(false);
 
-  const caseDetails: SupportCaseDetails = (data?.data as SupportCaseDetails) || {
-    id: caseId,
-    ticketNumber: caseId,
-    subject: 'Customer Support Inquiry',
-    priority: 'Medium',
-    status: 'Open',
-  };
+  const detailResponse = data?.data;
+  const caseRecord = detailResponse?.case;
+  const caseDetails: SupportCaseDetails | undefined = caseRecord
+    ? {
+        ...caseRecord,
+        id: caseRecord.id || caseId,
+        ticketNumber: caseRecord.ticketNumber || caseRecord.caseNumber,
+        categoryCode: caseRecord.categoryCode || caseRecord.category,
+        customerName: caseRecord.customerName || detailResponse.customer?.fullName,
+        customerEmail: caseRecord.customerEmail || detailResponse.customer?.email,
+        customerWallet: detailResponse.wallet
+          ? {
+              accountNumber: detailResponse.wallet.walletNumber,
+              balance: detailResponse.wallet.balance,
+              currency: detailResponse.wallet.currency,
+              tier: detailResponse.wallet.tier,
+            }
+          : caseRecord.customerWallet,
+        recentTransactions: detailResponse.recentTransactions || caseRecord.recentTransactions,
+        notes: caseRecord.notes || [],
+      }
+    : undefined;
 
-  const handleStatusChange = async (newStatus: any) => {
+  const handleStatusChange = async (newStatus: SupportCaseStatus) => {
     try {
       await updateStatus({ id: caseId, body: { status: newStatus } }).unwrap();
       toast.success(`Case status set to ${newStatus}.`, 'Status Updated');
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to update status.', 'Error');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to update status.'), 'Error');
     }
   };
 
-  const handleAssign = async () => {
-    if (!assigneeEmail.trim()) {
-      toast.error('Please enter an agent email address.', 'Missing Email');
-      return;
-    }
+  const handleAssign = async (adminUserId: string | null) => {
     try {
-      await assignCase({ id: caseId, body: { assignedToUserEmail: assigneeEmail.trim() } }).unwrap();
-      toast.success(`Case assigned to ${assigneeEmail}.`, 'Case Assigned');
-      setAssigneeEmail('');
+      await assignCase({ id: caseId, body: { adminUserId } }).unwrap();
+      toast.success(adminUserId ? 'Case assigned to the selected administrator.' : 'Case assigned to you.', 'Case Assigned');
+      setAssigneeId('');
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to assign case.', 'Error');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to assign case.'), 'Error');
     }
   };
 
@@ -981,12 +1026,12 @@ function CaseDetailsDrawer({
     e.preventDefault();
     if (!noteText.trim()) return;
     try {
-      await addNote({ id: caseId, body: { note: noteText, isCustomerVisible } }).unwrap();
+      await addNote({ id: caseId, body: { body: noteText.trim(), isInternal: !isCustomerVisible } }).unwrap();
       toast.success(isCustomerVisible ? 'Reply dispatched to customer.' : 'Internal staff note saved.', 'Note Added');
       setNoteText('');
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to save note.', 'Error');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to save note.'), 'Error');
     }
   };
 
@@ -1000,16 +1045,20 @@ function CaseDetailsDrawer({
       toast.success(`Canned response "${selectedMacroCode}" sent to customer.`, 'Macro Dispatched');
       setSelectedMacroCode('');
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to send macro.', 'Error');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to send macro.'), 'Error');
     }
   };
 
-  const copyAccountNum = () => {
-    if (caseDetails.customerWallet?.accountNumber) {
-      navigator.clipboard.writeText(caseDetails.customerWallet.accountNumber);
+  const copyAccountNum = async () => {
+    const accountNumber = caseDetails?.customerWallet?.accountNumber;
+    if (!accountNumber) return;
+    try {
+      await navigator.clipboard.writeText(accountNumber);
       setCopiedAcc(true);
       setTimeout(() => setCopiedAcc(false), 1800);
+    } catch {
+      toast.error('Could not copy the wallet number.', 'Clipboard Error');
     }
   };
 
@@ -1026,27 +1075,48 @@ function CaseDetailsDrawer({
             <Headphones size={18} className="text-[#961A1C]" />
             <h3 className="text-sm font-semibold">Support Case Diagnostics</h3>
           </div>
-          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${statusBadgeColor(caseDetails.status)}`}>
-            {caseDetails.status}
-          </span>
+          {caseDetails?.status && (
+            <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${statusBadgeColor(caseDetails.status)}`}>
+              {caseDetails.status}
+            </span>
+          )}
         </div>
       }
     >
+      {isFetching ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-xs text-gray-500">
+          <RefreshCw size={16} className="animate-spin text-[#961A1C]" />
+          Loading case details...
+        </div>
+      ) : isError || !caseDetails ? (
+        <div className="py-12 text-center">
+          <AlertCircle size={24} className="mx-auto mb-2 text-[#961A1C]" />
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">Unable to load this support case</p>
+          <p className="mt-1 text-xs text-gray-500">The server did not return the case details.</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-4 rounded-md bg-[#961A1C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#7e1517]"
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
       <div className="space-y-4 text-xs font-sans pb-8">
         
         {/* Case Header Card */}
         <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/50 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs font-bold text-[#961A1C]">
-              {caseDetails.ticketNumber || caseDetails.id}
+              {caseDetails.ticketNumber || caseDetails.caseNumber || caseDetails.id}
             </span>
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priorityBadgeColor(caseDetails.priority)}`}>
+            {caseDetails.priority && <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priorityBadgeColor(caseDetails.priority)}`}>
               {caseDetails.priority} Priority
-            </span>
+            </span>}
           </div>
 
           <h3 className="text-base font-bold text-gray-900 dark:text-white">
-            {caseDetails.subject}
+            {caseDetails.subject || 'No subject provided'}
           </h3>
 
           <div className="flex flex-wrap items-center gap-3 pt-1 text-gray-500 dark:text-gray-400">
@@ -1078,14 +1148,13 @@ function CaseDetailsDrawer({
               <Select
                 value={caseDetails.status}
                 onChange={handleStatusChange}
-                disabled={isUpdatingStatus}
+                disabled={isUpdatingStatus || !caseDetails.status}
                 className="w-full text-xs"
                 options={[
                   { value: 'Open', label: 'Open' },
                   { value: 'WaitingOnUs', label: 'Waiting On Us' },
-                  { value: 'WaitingOnCustomer', label: 'Waiting On Customer' },
+                  { value: 'WaitingOnYou', label: 'Waiting On Customer' },
                   { value: 'Resolved', label: 'Resolved' },
-                  { value: 'Escalated', label: 'Escalated' },
                 ]}
               />
             </div>
@@ -1095,20 +1164,38 @@ function CaseDetailsDrawer({
               <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Assign To Agent
               </label>
-              <div className="flex gap-1.5">
-                <input
-                  type="email"
-                  placeholder="agent@alpha10.com"
-                  value={assigneeEmail}
-                  onChange={(e) => setAssigneeEmail(e.target.value)}
-                  className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white rounded px-2.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
+              <div className="flex flex-col gap-1.5">
+                <Select
+                  value={assigneeId || caseDetails.assignedAdminUserId || undefined}
+                  onChange={setAssigneeId}
+                  placeholder="Select administrator"
+                  disabled={isLoadingAdmins || isAdminsError}
+                  loading={isLoadingAdmins}
+                  className="w-full text-xs"
+                  options={adminUsers.filter((admin) => admin.isActive !== false).map((admin) => ({
+                    value: admin.id,
+                    label: `${admin.firstName} ${admin.lastName}`.trim() || admin.email,
+                  }))}
                 />
+                {isAdminsError && (
+                  <span role="alert" className="text-[11px] text-red-600">
+                    Administrator list unavailable. Close and refresh the support page to retry.
+                  </span>
+                )}
                 <button
-                  onClick={handleAssign}
-                  disabled={isAssigning}
+                  onClick={() => void handleAssign(assigneeId || caseDetails.assignedAdminUserId || null)}
+                  disabled={isAssigning || isLoadingAdmins || isAdminsError || !(assigneeId || caseDetails.assignedAdminUserId)}
                   className="px-3 py-1 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded text-xs font-semibold transition cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   {isAssigning ? '...' : 'Assign'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleAssign(null)}
+                  disabled={isAssigning}
+                  className="px-3 py-1 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
+                >
+                  Assign to me
                 </button>
               </div>
             </div>
@@ -1155,7 +1242,7 @@ function CaseDetailsDrawer({
                 </h4>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                {caseDetails.customerWallet.tier || 'Standard Tier'}
+                {caseDetails.customerWallet.tier || 'Wallet'}
               </span>
             </div>
 
@@ -1163,17 +1250,20 @@ function CaseDetailsDrawer({
               <div>
                 <span className="text-[10px] text-gray-400 uppercase font-mono block">Wallet Balance</span>
                 <span className="text-base font-bold text-gray-900 dark:text-white font-mono mt-0.5 block">
-                  {caseDetails.customerWallet.currency || 'NGN'} {(caseDetails.customerWallet.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  {caseDetails.customerWallet.balance === undefined
+                    ? 'Not provided'
+                    : `${caseDetails.customerWallet.currency ? `${caseDetails.customerWallet.currency} ` : ''}${caseDetails.customerWallet.balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
                 </span>
               </div>
               <div>
                 <span className="text-[10px] text-gray-400 uppercase font-mono block">Account Number</span>
                 <div className="flex items-center gap-1 mt-0.5">
                   <span className="font-mono text-xs font-semibold text-gray-800 dark:text-gray-200">
-                    {caseDetails.customerWallet.accountNumber}
+                    {caseDetails.customerWallet.accountNumber || 'Not provided'}
                   </span>
                   <button
                     onClick={copyAccountNum}
+                    disabled={!caseDetails.customerWallet.accountNumber}
                     className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 p-0.5 rounded cursor-pointer"
                     title="Copy Account Number"
                   >
@@ -1264,7 +1354,7 @@ function CaseDetailsDrawer({
                 <div
                   key={note.id}
                   className={`p-3 rounded-lg border text-xs ${
-                    note.isCustomerVisible
+                    !note.isInternal
                       ? 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/40'
                       : 'bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800'
                   }`}
@@ -1276,12 +1366,12 @@ function CaseDetailsDrawer({
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                          note.isCustomerVisible
+                          !note.isInternal
                             ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300'
                             : 'bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
                         }`}
                       >
-                        {note.isCustomerVisible ? 'Customer Visible' : 'Internal Note'}
+                        {note.isInternal ? 'Internal Note' : 'Customer Visible'}
                       </span>
                       <span className="text-[10px] text-gray-400 font-mono">
                         {note.createdAt}
@@ -1289,7 +1379,7 @@ function CaseDetailsDrawer({
                     </div>
                   </div>
                   <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
-                    {note.note}
+                    {note.body}
                   </p>
                 </div>
               ))}
@@ -1298,6 +1388,7 @@ function CaseDetailsDrawer({
         </div>
 
       </div>
+      )}
     </Drawer>
   );
 }

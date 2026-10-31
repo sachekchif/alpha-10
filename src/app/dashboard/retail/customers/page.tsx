@@ -43,6 +43,7 @@ import {
   useUnlockLoginMutation,
   RetailUser,
 } from '@/auth/services/retailApi';
+import { maskBvn } from '@/lib/mask';
 
 interface StatCardProps {
   cardTitle: string;
@@ -76,6 +77,43 @@ function StatCard({ cardTitle, value, icon, subText }: StatCardProps) {
   );
 }
 
+function getCustomerStatusStyle(status?: string) {
+  const s = (status || '').toLowerCase();
+
+  // Active / Approved / Verified -> Emerald
+  if (s.includes('approv') || s.includes('activ') || s.includes('verif') || s.includes('success')) {
+    return {
+      gradient: 'from-emerald-500 to-teal-700',
+      border: 'border-emerald-400 dark:border-emerald-600',
+      dot: 'bg-emerald-500',
+    };
+  }
+
+  // Pending KYC / Pending -> Amber
+  if (s.includes('pend') || s.includes('review') || s.includes('submit')) {
+    return {
+      gradient: 'from-amber-500 to-amber-700',
+      border: 'border-amber-400 dark:border-amber-600',
+      dot: 'bg-amber-500',
+    };
+  }
+
+  // Suspended / Blocked / Inactive -> Red
+  if (s.includes('suspend') || s.includes('block') || s.includes('inactive')) {
+    return {
+      gradient: 'from-red-600 to-red-900',
+      border: 'border-red-400 dark:border-red-700',
+      dot: 'bg-red-600',
+    };
+  }
+
+  return {
+    gradient: 'from-emerald-500 to-teal-700',
+    border: 'border-emerald-400 dark:border-emerald-600',
+    dot: 'bg-emerald-500',
+  };
+}
+
 export default function CustomersPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('All');
@@ -91,17 +129,17 @@ export default function CustomersPage() {
   const statusFilter =
     activeTab === 'Active'
       ? 'Active'
-      : activeTab === 'Pending KYC'
-      ? 'Pending'
       : activeTab === 'Suspended'
       ? 'Suspended'
       : undefined;
+  const kycStatusFilter = activeTab === 'Pending KYC' ? 'Pending' : undefined;
 
   const { data: response, isLoading, isFetching, refetch } = useGetRetailUsersQuery({
     page,
     pageSize,
     search: searchQuery || undefined,
     status: statusFilter,
+    kycStatus: kycStatusFilter,
   });
 
   const [suspendUser] = useSuspendUserMutation();
@@ -453,44 +491,57 @@ export default function CustomersPage() {
                           #{(page - 1) * pageSize + idx + 1}
                         </td>
 
-                        {/* Customer Avatar & Name (User requested: "cards for users circle and name should not be the same") */}
+                        {/* Customer Avatar & Name */}
                         <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[240px]">
-                          <div className="flex items-center gap-3">
-                            {c.photoUrl ? (
-                              <img
-                                src={c.photoUrl}
-                                alt={fullName}
-                                className="w-9 h-9 rounded-full object-cover shrink-0 border border-gray-200 dark:border-gray-700 shadow-2xs"
-                              />
-                            ) : (
-                              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-stone-700 to-gray-900 text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-2xs font-mono">
-                                {initials}
+                          {(() => {
+                            const statusStyle = getCustomerStatusStyle(c.status);
+                            return (
+                              <div className="flex items-center gap-3">
+                                <div className="relative shrink-0">
+                                  {c.photoUrl ? (
+                                    <img
+                                      src={c.photoUrl}
+                                      alt={fullName}
+                                      className={`w-9 h-9 rounded-full object-cover shrink-0 border-2 ${statusStyle.border} shadow-2xs`}
+                                    />
+                                  ) : (
+                                    <div
+                                      className={`w-9 h-9 rounded-full bg-gradient-to-tr ${statusStyle.gradient} text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-2xs font-mono border-2 border-white dark:border-gray-900`}
+                                    >
+                                      {initials}
+                                    </div>
+                                  )}
+                                  <span
+                                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${statusStyle.dot}`}
+                                    title={`Status: ${c.status || 'Active'}`}
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      onClick={() => setViewCustomer(c)}
+                                      className="font-semibold text-xs text-gray-900 dark:text-white truncate block hover:text-[#961A1C] dark:hover:text-red-400 transition-colors cursor-pointer text-left"
+                                      title={`Preview ${fullName}`}
+                                    >
+                                      {fullName}
+                                    </button>
+                                    {c.username && (
+                                      <span className="text-[10px] text-gray-400 font-mono">
+                                        (@{c.username})
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-gray-400 truncate">{c.email || '—'}</p>
+                                </div>
                               </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => setViewCustomer(c)}
-                                  className="font-semibold text-xs text-gray-900 dark:text-white truncate block hover:text-[#961A1C] dark:hover:text-red-400 transition-colors cursor-pointer text-left"
-                                  title={`Preview ${fullName}`}
-                                >
-                                  {fullName}
-                                </button>
-                                {c.username && (
-                                  <span className="text-[10px] text-gray-400 font-mono">
-                                    (@{c.username})
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-gray-400 truncate">{c.email || '—'}</p>
-                            </div>
-                          </div>
+                            );
+                          })()}
                         </td>
 
                         {/* BVN / Phone */}
                         <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
                           <p className="font-mono font-semibold text-gray-900 dark:text-white text-xs">
-                            {c.bvn ? `BVN: ${c.bvn}` : '—'}
+                            {c.bvn ? `BVN: ${maskBvn(c.bvn)}` : '—'}
                           </p>
                           <p className="text-[11px] text-gray-400 font-mono mt-0.5">{c.phoneNumber || '—'}</p>
                         </td>
@@ -734,34 +785,47 @@ function CustomerDetailsDrawer({
       <div className="space-y-5 text-xs font-sans text-gray-900 dark:text-gray-100">
         {/* Profile Section (No Card Wrapper) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-200 dark:border-gray-800">
-          <div className="flex items-center gap-3.5 min-w-0">
-            {customer.photoUrl ? (
-              <img
-                src={customer.photoUrl}
-                alt={fullName}
-                className="w-14 h-14 rounded-full object-cover shrink-0 border border-gray-200 dark:border-gray-700 shadow-xs"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#961A1C] to-[#500e10] flex items-center justify-center text-white font-mono font-bold text-lg shadow-xs shrink-0">
-                {initials}
+          {(() => {
+            const drawerStatusStyle = getCustomerStatusStyle(customer.status);
+            return (
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative shrink-0">
+                  {customer.photoUrl ? (
+                    <img
+                      src={customer.photoUrl}
+                      alt={fullName}
+                      className={`w-14 h-14 rounded-full object-cover shrink-0 border-2 ${drawerStatusStyle.border} shadow-xs`}
+                    />
+                  ) : (
+                    <div
+                      className={`w-14 h-14 rounded-full bg-gradient-to-tr ${drawerStatusStyle.gradient} text-white font-mono font-bold text-lg shadow-xs shrink-0 flex items-center justify-center border-2 border-white dark:border-gray-900`}
+                    >
+                      {initials}
+                    </div>
+                  )}
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${drawerStatusStyle.dot}`}
+                    title={`Status: ${customer.status || 'Active'}`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-base font-bold text-gray-900 dark:text-white leading-tight truncate">
+                    {fullName}
+                  </h4>
+                  {customer.username && (
+                    <span className="text-xs text-gray-500 dark:text-gray-400 font-mono block mt-0.5">
+                      @{customer.username}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                      Retail Customer
+                    </span>
+                  </div>
+                </div>
               </div>
-            )}
-            <div className="min-w-0">
-              <h4 className="text-base font-bold text-gray-900 dark:text-white leading-tight truncate">
-                {fullName}
-              </h4>
-              {customer.username && (
-                <span className="text-xs text-gray-500 dark:text-gray-400 font-mono block mt-0.5">
-                  @{customer.username}
-                </span>
-              )}
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                  Retail Customer
-                </span>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           <button
             onClick={() => onViewFullProfile(customer.id!)}
@@ -828,17 +892,8 @@ function CustomerDetailsDrawer({
               </span>
               <div className="flex items-center justify-between gap-1 mt-0.5">
                 <span className="text-sm font-semibold text-gray-900 dark:text-white font-mono">
-                  {customer.bvn || 'Not Linked'}
+                  {customer.bvn ? maskBvn(customer.bvn) : 'Not Linked'}
                 </span>
-                {customer.bvn && (
-                  <button
-                    onClick={() => copyText(customer.bvn!, 'bvn')}
-                    className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 p-0.5 rounded transition cursor-pointer shrink-0"
-                    title="Copy BVN"
-                  >
-                    {copiedField === 'bvn' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-                  </button>
-                )}
               </div>
             </div>
 

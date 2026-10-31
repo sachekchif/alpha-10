@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { maskBvn } from '@/lib/mask';
 import {
   ArrowLeft,
   User,
@@ -201,7 +202,7 @@ export default function RetailUserDetailPage() {
             </div>
             <p className="text-sm text-gray-500">{user.email || 'No email registered'}</p>
             <p className="text-xs text-gray-400 mt-1">
-              Phone: {user.phoneNumber || '—'} | BVN: {user.bvn || '—'}
+              Phone: {user.phoneNumber || '—'} | BVN: {maskBvn(user.bvn) || '—'}
             </p>
           </div>
         </div>

@@ -131,7 +131,7 @@ function InvestmentEducationDetailContent() {
         howItWorksText: formattedSteps || form.howItWorksText?.trim() || '',
       };
       await updateItem({ id, body: formattedBody }).unwrap();
-      toast.success('Investment education content updated successfully.', 'Updated');
+      toast.success('Investment overview updated successfully.', 'Updated');
       setIsEditing(false);
     } catch (err: any) {
       toast.error(err?.data?.statusMessage || 'Update failed.', 'Error');
@@ -171,10 +171,10 @@ function InvestmentEducationDetailContent() {
             onClick={() => router.push('/dashboard/retail/education')}
             className="flex items-center gap-2 text-xs text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 font-medium transition-colors mb-1.5 cursor-pointer"
           >
-            <ArrowLeft size={14} /> Back to Investment Education
+            <ArrowLeft size={14} /> Back to Investment Overview
           </button>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-            {item?.title || 'Loading Course Details...'}
+            {item?.title || 'Loading Investment Overview...'}
           </h1>
           {item && (
             <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mt-1">
@@ -189,7 +189,7 @@ function InvestmentEducationDetailContent() {
               onClick={openEdit}
               className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 shadow-xs transition cursor-pointer"
             >
-              <Pencil size={14} /> Edit Course
+              <Pencil size={14} /> Edit Overview
             </button>
             <button
               onClick={() => setIsConfirmDelete(true)}
@@ -204,7 +204,7 @@ function InvestmentEducationDetailContent() {
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3 text-gray-400">
           <Loader2 size={28} className="animate-spin text-[#961A1C]" />
-          <span className="text-sm font-medium">Loading course analysis...</span>
+          <span className="text-sm font-medium">Loading investment overview...</span>
         </div>
       ) : isError || !item ? (
         <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-12 flex flex-col items-center gap-3 text-gray-400">
@@ -219,7 +219,7 @@ function InvestmentEducationDetailContent() {
           {/* ── 70% Left Main Content Area (lg:col-span-8) ───────────── */}
           <div className="lg:col-span-8 space-y-6">
 
-            {/* Level Badge & Video Cover Media Box */}
+            {/* Level & Risk Badges */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 bg-red-50/50 dark:bg-red-950/30">
@@ -230,22 +230,13 @@ function InvestmentEducationDetailContent() {
                   {item.riskLevel || 'Low'}
                 </span>
               </div>
-
-              <div className="relative w-full h-64 sm:h-80 bg-gray-900 rounded-2xl overflow-hidden border border-gray-800 flex items-center justify-center shadow-sm group">
-                <div className="w-16 h-16 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-xl transform group-hover:scale-110 transition cursor-pointer">
-                  <Play size={28} className="ml-1 fill-white" />
-                </div>
-                <div className="absolute bottom-4 left-4 text-xs font-semibold text-white/90 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/10">
-                  12 min watch · Retail investor mobile hero video preview
-                </div>
-              </div>
             </div>
 
             {/* Title Heading & Description Card */}
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 p-6 space-y-4 shadow-xs">
               <div>
                 <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                  Course Headline & Hero Summary
+                  Headline & Summary
                 </span>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white leading-snug">
                   {item.title}
@@ -260,7 +251,7 @@ function InvestmentEducationDetailContent() {
               {item.detailsText && (
                 <div>
                   <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-                    Comprehensive Curriculum Overview
+                    Investment Details
                   </span>
                   <div className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed space-y-2">
                     {item.detailsText}
@@ -272,7 +263,7 @@ function InvestmentEducationDetailContent() {
             {/* How It Works Connected Steps */}
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 p-6 shadow-xs">
               <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">
-                How It Works — Step-by-Step Investor Guide
+                How It Works
               </h3>
 
               {parsedSteps.length > 0 ? (
@@ -296,7 +287,7 @@ function InvestmentEducationDetailContent() {
                   {item.howItWorksText}
                 </div>
               ) : (
-                <p className="text-xs text-gray-400 italic">No step-by-step guide provided for this course yet.</p>
+                <p className="text-xs text-gray-400 italic">No steps provided for this investment yet.</p>
               )}
             </div>
 
@@ -305,12 +296,12 @@ function InvestmentEducationDetailContent() {
           {/* ── 30% Right Sidebar: Analytics & Conditions (lg:col-span-4) ─ */}
           <div className="lg:col-span-4 space-y-6">
 
-            {/* Course Engagement & Viewer Analytics */}
+            {/* Engagement & Viewer Analytics */}
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 p-5 space-y-4 shadow-xs">
               <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
                 <BarChart2 size={16} className="text-[#961A1C]" />
                 <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                  Course Viewership Analysis
+                  Viewership Analysis
                 </h3>
               </div>
 
@@ -360,7 +351,7 @@ function InvestmentEducationDetailContent() {
                 <div>
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">Capital Requirement</span>
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    Would the user need capital to understand this lecture?
+                    Would the user need capital for this investment?
                   </p>
                 </div>
                 <div>
@@ -381,7 +372,7 @@ function InvestmentEducationDetailContent() {
                 <div>
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">ROI & Returns</span>
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    The customer would get ROI after taking this lecture
+                    Does the user get an assured ROI?
                   </p>
                 </div>
                 <div>
@@ -402,7 +393,7 @@ function InvestmentEducationDetailContent() {
                 <div>
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">Withdrawal Restrictions</span>
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    Would the user have restrictions on withdrawal?
+                    Would the user be restricted during withdrawals?
                   </p>
                 </div>
                 <div>
@@ -442,7 +433,7 @@ function InvestmentEducationDetailContent() {
                     Active
                   </span>
                   <p className="text-xs font-medium text-gray-700 dark:text-gray-300 mt-0.5">
-                    Retail users can now have access to this lecture
+                    Retail users can now see this investment overview
                   </p>
                 </div>
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -465,7 +456,7 @@ function InvestmentEducationDetailContent() {
         title={
           <div className="flex items-center justify-between text-gray-900 dark:text-white">
             <h3 className="text-md font-semibold text-gray-900 dark:text-white">
-              Edit Education Module
+              Edit Investment Overview
             </h3>
           </div>
         }
@@ -539,7 +530,7 @@ function InvestmentEducationDetailContent() {
                   type="text"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="Module Title (e.g. Understanding Mutual Funds)"
+                  placeholder="Title (e.g. Understanding Mutual Funds)"
                   className={`w-full text-xl sm:text-2xl font-bold bg-transparent text-gray-900 dark:text-white border-b-2 border-dashed focus:border-solid border-gray-300 dark:border-gray-700 py-1.5 focus:border-[#961A1C] outline-none transition placeholder:text-gray-300 dark:placeholder:text-gray-600 ${
                     formErrors.title ? 'border-red-500' : ''
                   }`}
@@ -700,7 +691,7 @@ function InvestmentEducationDetailContent() {
                 <div className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                   <div className="pr-3">
                     <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                      Would the user need capital to understand this lecture?
+                      Would the user need capital for this investment?
                     </p>
                     <p className="text-[10px] text-gray-400 mt-0.5">Capital Guaranteed</p>
                   </div>
@@ -714,7 +705,7 @@ function InvestmentEducationDetailContent() {
                 <div className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                   <div className="pr-3">
                     <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                      The customer would get ROI after taking this lecture
+                      Does the user get an assured ROI?
                     </p>
                     <p className="text-[10px] text-gray-400 mt-0.5">Returns Guaranteed</p>
                   </div>
@@ -747,7 +738,7 @@ function InvestmentEducationDetailContent() {
                       Active
                     </span>
                     <p className="text-xs font-medium text-gray-700 dark:text-gray-300 mt-0.5">
-                      Retail users can now have access to this lecture
+                      Retail users can now see this investment overview
                     </p>
                   </div>
                   <Switch

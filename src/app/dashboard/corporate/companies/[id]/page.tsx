@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { maskBvn } from '@/lib/mask';
 import {
   ArrowLeft, CheckCircle2, ShieldAlert, FileText,
   User, Lock, Unlock, Mail, Phone, MapPin,
@@ -366,8 +367,7 @@ export default function CorporateDetailPage() {
               <div>
                 <span className="text-gray-400">BVN</span>
                 <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono flex items-center gap-1">
-                  <span>{companyData.bvn || '22188198766'}</span>
-                  <CopyButton text={companyData.bvn} label="BVN" />
+                  <span>{maskBvn(companyData.bvn || '22188198766')}</span>
                 </p>
               </div>
               <div>

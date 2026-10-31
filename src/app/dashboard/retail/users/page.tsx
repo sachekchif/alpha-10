@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { maskBvn } from '@/lib/mask';
 import {
   Users,
   Search,
@@ -288,7 +289,7 @@ export default function RetailUsersPage() {
                       <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 font-mono whitespace-nowrap">
                         <div>{user.phoneNumber || '—'}</div>
                         {user.bvn && (
-                          <div className="text-[10px] text-gray-400">BVN: {user.bvn}</div>
+                          <div className="text-[10px] text-gray-400">BVN: {maskBvn(user.bvn)}</div>
                         )}
                       </td>
                       <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono font-medium text-gray-900 dark:text-white whitespace-nowrap">
