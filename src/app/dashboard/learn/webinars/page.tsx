@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   Video,
@@ -106,8 +106,7 @@ function WebinarsManagementContent() {
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit' | null>(null);
   const [selectedWebinar, setSelectedWebinar] = useState<LearnWebinar | null>(null);
   const [form, setForm] = useState<CreateLearnWebinarRequest>(emptyWebinarForm());
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // View details drawer state
@@ -127,12 +126,6 @@ function WebinarsManagementContent() {
   const [uploadAdminFile, { isLoading: isUploading }] = useUploadAdminFileMutation();
 
   const webinars = useMemo(() => extractWebinars(data), [data]);
-
-  useEffect(() => {
-    return () => {
-      if (coverPreview?.startsWith('blob:')) URL.revokeObjectURL(coverPreview);
-    };
-  }, [coverPreview]);
 
   const filteredWebinars = useMemo(() => {
     return webinars.filter((w) => {
@@ -167,8 +160,7 @@ function WebinarsManagementContent() {
   // Handlers
   const handleOpenCreate = () => {
     setSelectedWebinar(null);
-    setCoverFile(null);
-    setCoverPreview(null);
+    setVideoFile(null);
     setForm({
       code: '',
       title: '',
@@ -183,8 +175,7 @@ function WebinarsManagementContent() {
 
   const handleOpenEdit = (webinar: LearnWebinar) => {
     setSelectedWebinar(webinar);
-    setCoverFile(null);
-    setCoverPreview(null);
+    setVideoFile(null);
     setForm({
       code: webinar.code || '',
       title: webinar.title || '',
@@ -204,9 +195,8 @@ function WebinarsManagementContent() {
     else if (!/^[a-zA-Z0-9_-]+$/.test(form.code.trim())) {
       errors.code = 'Code can only contain letters, numbers, hyphens and underscores';
     }
-    if (!form.videoUrl.trim()) errors.videoUrl = 'Video URL or streaming link is required';
-    else if (!/^https?:\/\//i.test(form.videoUrl.trim())) {
-      errors.videoUrl = 'Please provide a valid URL starting with http:// or https://';
+    if (!videoFile && (drawerMode === 'create' || !form.videoUrl.trim())) {
+      errors.videoFile = 'Choose a video to upload.';
     }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -217,67 +207,39 @@ function WebinarsManagementContent() {
     if (!validateForm()) return;
 
     try {
+      const videoUrl = videoFile ? await uploadWebinarVideo(videoFile) : form.videoUrl.trim();
+      const payload = { ...form, videoUrl };
       if (drawerMode === 'create') {
-        const created = await createWebinar(form).unwrap();
-        const webinarId = created.data?.id;
-        if (coverFile && !webinarId) {
-          toast.error('The webinar was created, but the API did not return its ID, so the cover image could not be attached.', 'Image Not Uploaded');
-          setDrawerMode(null);
-          setCoverFile(null);
-          setCoverPreview(null);
-          refetch();
-          return;
-        }
-        if (coverFile && webinarId && !(await uploadWebinarCover(webinarId, coverFile))) return;
+        await createWebinar(payload).unwrap();
       } else if (drawerMode === 'edit' && selectedWebinar) {
-        await updateWebinar({ id: selectedWebinar.id, body: form }).unwrap();
-        if (coverFile && !(await uploadWebinarCover(selectedWebinar.id, coverFile))) return;
+        await updateWebinar({ id: selectedWebinar.id, body: payload }).unwrap();
       }
       toast.success(`Webinar "${form.title}" saved successfully.`, 'Webinar Saved');
       setDrawerMode(null);
-      setCoverFile(null);
-      setCoverPreview(null);
+      setVideoFile(null);
       refetch();
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Failed to save webinar.'), 'Save Failed');
     }
   };
 
-  async function uploadWebinarCover(webinarId: string, file: File): Promise<boolean> {
-    try {
-      await uploadAdminFile({ file, webinarId }).unwrap();
-      return true;
-    } catch (error) {
-      let reason = 'The upload request failed.';
-      if (error instanceof Error) {
-        reason = error.message;
-      } else if (error && typeof error === 'object' && 'data' in error) {
-        const errorData = error.data;
-        if (errorData && typeof errorData === 'object' && 'statusMessage' in errorData && typeof errorData.statusMessage === 'string') {
-          reason = errorData.statusMessage;
-        }
-      }
-      toast.error(`The webinar was saved, but its cover image was not attached. ${reason}`, 'Image Upload Failed');
-      setDrawerMode(null);
-      setCoverFile(null);
-      setCoverPreview(null);
-      refetch();
-      return false;
+  async function uploadWebinarVideo(file: File): Promise<string> {
+    const uploaded = await uploadAdminFile({ file }).unwrap();
+    const videoUrl = uploaded.data?.playbackUrl || uploaded.data?.url;
+    if (!videoUrl || !/^https?:\/\//i.test(videoUrl)) {
+      throw new Error('The upload API did not return a valid video playback URL.');
     }
+    return videoUrl;
   }
 
-  const handleCoverFileSelect = (file?: File) => {
+  const handleVideoFileSelect = (file?: File) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Choose an image file for the webinar cover.', 'Unsupported File');
+    if (!file.type.startsWith('video/')) {
+      toast.error('Choose a video file for the webinar.', 'Unsupported File');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('The cover image must be 5 MB or smaller.', 'File Too Large');
-      return;
-    }
-    setCoverFile(file);
-    setCoverPreview(URL.createObjectURL(file));
+    setVideoFile(file);
+    setFormErrors((current) => ({ ...current, videoFile: '' }));
   };
 
   const handleToggleActive = async (webinar: LearnWebinar) => {
@@ -627,8 +589,7 @@ function WebinarsManagementContent() {
         open={Boolean(drawerMode)}
         onClose={() => {
           setDrawerMode(null);
-          setCoverFile(null);
-          setCoverPreview(null);
+          setVideoFile(null);
         }}
         size={480}
         destroyOnClose
@@ -682,24 +643,6 @@ function WebinarsManagementContent() {
               {formErrors.code && <p className="text-xs text-red-500 mt-1">{formErrors.code}</p>}
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                Streaming Video URL (YouTube, Vimeo, HLS or MP4) *
-              </label>
-              <input
-                type="text"
-                value={form.videoUrl}
-                onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-                placeholder="https://www.youtube.com/watch?v=..."
-                className={`w-full px-3 py-2 bg-white dark:bg-gray-800 border rounded-md text-xs font-mono text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-[#961A1C] ${
-                  formErrors.videoUrl ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'
-                }`}
-              />
-              {formErrors.videoUrl && (
-                <p className="text-xs text-red-500 mt-1">{formErrors.videoUrl}</p>
-              )}
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
@@ -734,31 +677,42 @@ function WebinarsManagementContent() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Webinar Cover Image (Optional)
+                Webinar Video {drawerMode === 'create' || videoFile ? '*' : '(Optional replacement)'}
               </label>
-              {coverPreview && (
-                <div
-                  role="img"
-                  aria-label="Selected webinar cover preview"
-                  className="mb-2 h-36 w-full rounded-md border border-gray-200 bg-cover bg-center"
-                  style={{ backgroundImage: `url("${coverPreview}")` }}
-                />
+              {form.videoUrl && !videoFile && (
+                <a
+                  href={form.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mb-2 block truncate text-[11px] text-blue-600 hover:underline"
+                >
+                  Current uploaded video
+                </a>
               )}
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-3 py-4 text-xs text-gray-600 hover:border-[#961A1C]">
+              <label
+                className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed px-3 py-4 text-xs text-gray-600 hover:border-[#961A1C] ${
+                  formErrors.videoFile ? 'border-red-500' : 'border-gray-300'
+                }`}
+              >
                 <Upload size={15} />
-                <span>{coverFile ? coverFile.name : 'Choose an image, up to 5 MB'}</span>
+                <span>{videoFile?.name || 'Choose a video to upload'}</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="video/*"
                   className="hidden"
+                  disabled={isCreating || isUpdating || isUploading}
                   onChange={(event) => {
-                    handleCoverFileSelect(event.target.files?.[0]);
+                    handleVideoFileSelect(event.target.files?.[0]);
                     event.target.value = '';
                   }}
                 />
               </label>
+              {formErrors.videoFile && (
+                <p className="mt-1 text-xs text-red-500">{formErrors.videoFile}</p>
+              )}
               <p className="mt-1 text-[11px] text-gray-500">
-                The image is uploaded and associated with this webinar when you save.
+                The selected video is uploaded to the streaming service. Its playback URL is saved with the webinar.
+                {drawerMode === 'edit' && ' Leave this empty to keep the current video.'}
               </p>
             </div>
 

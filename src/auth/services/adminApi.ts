@@ -110,11 +110,13 @@ export interface AdminTransactionFlowFilter {
 
 export interface AdminUploadResult {
   url?: string;
+  playbackUrl?: string;
 }
 
 export type AdminUploadRequest =
   | { file: File; articleId: string; webinarId?: never }
-  | { file: File; webinarId: string; articleId?: never };
+  | { file: File; webinarId: string; articleId?: never }
+  | { file: File; articleId?: never; webinarId?: never };
 
 // ─── Admin Users ─────────────────────────────────────────────────────────────
 export interface AdminUser {
