@@ -152,7 +152,7 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-2 flex flex-col gap-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="flex-1 min-h-0 overflow-y-auto py-2 flex flex-col gap-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
 
           {/* ── GENERAL — visible to SuperAdmin and Control (full access to everything) ──────── */}
           {(fullAccess || !userRole) && (
@@ -172,6 +172,9 @@ export default function DashboardLayout({
                     { label: "KYC", href: "/dashboard/retail/kyc" },
                     { label: "Mutual Funds", href: "/dashboard/retail/mutual-funds" },
                     { label: "Transactions", href: "/dashboard/retail/transactions" },
+                    { label: "Wallets", href: "/dashboard/retail/wallets" },
+                    { label: "Virtual Accounts", href: "/dashboard/retail/virtual-accounts" },
+                    { label: "Bill Payments", href: "/dashboard/bill-payments" },
                     { label: "Customer Support", href: "/dashboard/support" },
                     { label: "Education", href: "/dashboard/retail/education" },
                     { label: "Portfolio Settings", href: "/dashboard/retail/portfolio" },
@@ -180,8 +183,6 @@ export default function DashboardLayout({
                      * MVP: keep unavailable route entries in source, but exclude them from navigation.
                      * Add back after the matching backend APIs and frontend workflows are ready.
                      * { label: "Compliance", href: "/dashboard/retail/compliance" },
-                     * { label: "Wallets", href: "/dashboard/retail/wallets" },
-                     * { label: "Virtual Accounts", href: "/dashboard/retail/virtual-accounts" },
                      * { label: "Investments", href: "/dashboard/retail/investments" },
                      * { label: "Bonds", href: "/dashboard/retail/bonds" },
                      * { label: "Referrals", href: "/dashboard/retail/referrals" },
@@ -215,7 +216,7 @@ export default function DashboardLayout({
                   onNavigate={closeMobileSidebar}
                   subItems={[
                     { label: "Overview", href: "/dashboard/learn", exact: true },
-                    { label: "Investment Overview", href: "/dashboard/retail/education" },
+                    { label: "Investment Previews", href: "/dashboard/retail/education" },
                     { label: "Articles", href: "/dashboard/learn/articles" },
                     { label: "Topics", href: "/dashboard/learn/topics" },
                     { label: "Glossary", href: "/dashboard/learn/glossary" },
@@ -334,18 +335,18 @@ export default function DashboardLayout({
             </div>
           )}
 
-          <div className="mt-auto px-4 pb-6">
-            <nav className="flex flex-col gap-1">
-              <NavItem
-                icon={<LogOut size={18} />}
-                label="Log Out"
-                isOpen={isExpanded}
-                onNavigate={closeMobileSidebar}
-                onClick={() => setIsLogoutModalOpen(true)}
-              />
-            </nav>
-          </div>
+        </div>
 
+        <div className="shrink-0 border-t border-gray-900/60 px-4 py-4">
+          <nav className="flex flex-col gap-1">
+            <NavItem
+              icon={<LogOut size={18} />}
+              label="Log Out"
+              isOpen={isExpanded}
+              onNavigate={closeMobileSidebar}
+              onClick={() => setIsLogoutModalOpen(true)}
+            />
+          </nav>
         </div>
       </aside>
 

@@ -8,8 +8,8 @@
   --admin-border: #e5e7eb;
   --admin-surface: #ffffff;
   --admin-surface-subtle: #f9fafb;
-  --admin-radius-card: 12px;
-  --admin-radius-control: 8px;
+  --admin-radius-card: 6px;
+  --admin-radius-control: 4px;
   --admin-transition: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -52,9 +52,9 @@ textarea:focus-visible {
 
 .admin-page {
   display: grid;
-  gap: 24px;
+  gap: 16px;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
 }
 
@@ -69,16 +69,15 @@ textarea:focus-visible {
 .admin-page__title {
   margin: 0;
   color: var(--admin-text);
-  font-size: 24px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1.25;
-  letter-spacing: -0.02em;
 }
 
 .admin-page__description {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   color: var(--admin-muted);
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -96,50 +95,153 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--admin-border);
 }
 
 .admin-panel__title {
   margin: 0;
   color: var(--admin-text);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
 }
 
 .admin-panel__body {
-  padding: 20px;
+  padding: 14px;
 }
 
 .admin-metric {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
   min-width: 0;
-  padding: 18px;
+  padding: 14px;
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius-card);
   background: var(--admin-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  transition: border-color 140ms var(--admin-transition);
+}
+
+.admin-metric:hover {
+  border-color: #d1d5db;
+}
+
+.admin-metric__accent {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 28px;
+  transform: translateY(-50%);
+  border-radius: 0 2px 2px 0;
+  background: var(--admin-brand);
+}
+
+.admin-metric__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 8px;
 }
 
 .admin-metric__label {
-  color: var(--admin-muted);
-  font-size: 13px;
-  font-weight: 500;
+  margin: 0;
+  color: #1f2937;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.admin-metric__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 4px;
+  background: var(--admin-surface-subtle);
+  color: var(--admin-brand);
 }
 
 .admin-metric__value {
-  margin-top: 8px;
-  color: var(--admin-text);
+  min-height: 30px;
+  margin: 8px 0;
+  padding-left: 8px;
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 24px;
-  font-weight: 650;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
+.admin-metric__skeleton {
+  display: inline-block;
+  width: 80px;
+  height: 24px;
+  border-radius: 3px;
+  background: #e5e7eb;
+  vertical-align: middle;
+  animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
 .admin-metric__detail {
-  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0;
+  padding: 5px 0 0 8px;
+  border-top: 1px solid #f3f4f6;
   color: var(--admin-muted);
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.admin-metric__detail--error {
+  color: #b91c1c;
+}
+
+.admin-metric__detail:not(.admin-metric__detail--error) > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dark .admin-metric {
+  border-color: #1f2937;
+  background: #1f2937;
+}
+
+.dark .admin-metric__label {
+  color: #e5e7eb;
+}
+
+.dark .admin-metric__value {
+  color: #fff;
+}
+
+.dark .admin-metric__icon {
+  background: #374151;
+}
+
+.dark .admin-metric__detail {
+  border-color: #1f2937;
+}
+
+.dark .admin-metric:hover {
+  border-color: #374151;
+}
+
+.dark .admin-metric__skeleton {
+  background: #374151;
 }
 
 .admin-control {

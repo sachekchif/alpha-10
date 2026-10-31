@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
 import { Drawer, Modal, Dropdown } from 'antd';
 import {
   HelpCircle,
@@ -15,13 +14,8 @@ import {
   RefreshCw,
   Pencil,
   Trash2,
-  CheckCircle2,
-  Circle,
   Check,
   MoreHorizontal,
-  Sparkles,
-  FileText,
-  Percent,
   Eye,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
@@ -118,12 +112,6 @@ function QuizManagementContent() {
     const start = (pageNumber - 1) * PAGE_SIZE;
     return filteredQuestions.slice(start, start + PAGE_SIZE);
   }, [filteredQuestions, pageNumber, PAGE_SIZE]);
-
-  const avgOptions = useMemo(() => {
-    if (!questions.length) return '4.0';
-    const total = questions.reduce((acc, q) => acc + (q.options?.length || 0), 0);
-    return (total / questions.length).toFixed(1);
-  }, [questions]);
 
   // Form Handlers
   const handleOpenCreate = () => {
@@ -312,38 +300,6 @@ function QuizManagementContent() {
             <Plus size={14} /> Add Question
           </button>
         </div>
-      </div>
-
-      {/* ── Analytics Stats Bar ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard
-          cardTitle="Total"
-          value={isFetching ? '—' : String(questions.length)}
-          topText="Total"
-          icon={<HelpCircle size={14} className="text-gray-400 shrink-0" />}
-          subText="Interactive questions"
-        />
-        <StatCard
-          cardTitle="Active"
-          value={isFetching ? '—' : String(questions.length)}
-          topText="Active"
-          icon={<Check size={14} className="text-emerald-500 shrink-0" />}
-          subText="Active assessment bank"
-        />
-        <StatCard
-          cardTitle="Inactive"
-          value={isFetching ? '—' : '0'}
-          topText="Inactive"
-          icon={<X size={14} className="text-gray-400 shrink-0" />}
-          subText="Unpublished drafts"
-        />
-        <StatCard
-          cardTitle="User Percentage"
-          value={isFetching ? '—' : (questions.length > 0 ? '100.0%' : '0.0%')}
-          topText="User Percentage"
-          icon={<Percent size={14} className="text-[#961A1C] shrink-0" />}
-          subText="Curriculum assessment coverage"
-        />
       </div>
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
@@ -791,40 +747,6 @@ function QuizRow({
         </div>
       </td>
     </tr>
-  );
-}
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  topText?: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, topText, icon, subText }: StatCardProps) {
-  const displayTitle = cardTitle || topText;
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {displayTitle}
-        </span>
-        <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-0.5 rounded transition cursor-pointer">
-          <MoreHorizontal size={15} />
-        </button>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        {icon}
-        <span>{subText}</span>
-      </div>
-    </div>
   );
 }
 

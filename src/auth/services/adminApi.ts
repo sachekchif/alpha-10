@@ -101,6 +101,41 @@ export interface AdminTransactionsFilter {
   sortDirection?: 'asc' | 'desc';
 }
 
+export interface AdminBillPayment {
+  id: string;
+  transactionRef?: string;
+  customerId?: string;
+  customerName?: string;
+  service?: string;
+  provider?: string;
+  amount: number;
+  currency?: string;
+  status: string;
+  createdAt: string;
+  failureReason?: string;
+}
+
+export interface AdminBillPaymentsFilter {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+  provider?: string;
+  from?: string;
+  to?: string;
+  minAmount?: number;
+  maxAmount?: number;
+  sortBy?: string;
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminBillPaymentsResponse {
+  items: AdminBillPayment[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface AdminTransactionFlowFilter {
   from: string;
   to: string;
@@ -563,6 +598,7 @@ export const adminApi = createApi({
   tagTypes: [
     'AdminDashboard',
     'AdminTransactions',
+    'AdminBillPayments',
     'AdminUsers',
     'AdminUser',
     'AuditTrail',
@@ -623,6 +659,22 @@ export const adminApi = createApi({
     getAdminTransactionById: builder.query<ApiResponse<AdminTransaction>, string>({
       query: (id) => `/admin/transactions/${encodeURIComponent(id)}`,
       providesTags: (_result, _error, id) => [{ type: 'AdminTransactions', id }],
+    }),
+
+    getAdminBillPayments: builder.query<ApiResponse<AdminBillPaymentsResponse>, AdminBillPaymentsFilter>({
+      query: (filter = {}) => {
+        const params = new URLSearchParams();
+        Object.entries(filter).forEach(([key, value]) => {
+          if (value !== undefined && value !== '') params.set(key, String(value));
+        });
+        return `/admin/bill-payments?${params.toString()}`;
+      },
+      providesTags: ['AdminBillPayments'],
+    }),
+
+    getAdminBillPaymentById: builder.query<ApiResponse<AdminBillPayment>, string>({
+      query: (id) => `/admin/bill-payments/${encodeURIComponent(id)}`,
+      providesTags: (_result, _error, id) => [{ type: 'AdminBillPayments', id }],
     }),
 
     uploadAdminFile: builder.mutation<ApiResponse<AdminUploadResult>, AdminUploadRequest>({
@@ -1173,6 +1225,8 @@ export const {
   useGetAdminTransactionFlowQuery,
   useGetAdminTransactionsQuery,
   useGetAdminTransactionByIdQuery,
+  useGetAdminBillPaymentsQuery,
+  useGetAdminBillPaymentByIdQuery,
   useUploadAdminFileMutation,
   // Admin Users
   useGetAdminUsersQuery,

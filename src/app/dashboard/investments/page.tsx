@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Briefcase, FilePlus, ChevronRight, Filter, Search, CheckCircle, XCircle, Eye, AlertTriangle } from 'lucide-react';
+import { AdminMetric } from '@/components/dashboard/AdminPageShell';
 
 export default function InvestmentsLoansPage() {
   const [activeTab, setActiveTab] = useState<'investments' | 'loans'>('investments');
@@ -27,10 +28,10 @@ export default function InvestmentsLoansPage() {
 
       {/* TOP METRICS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard title="Total Investment Value" value="₦ 8.5B" subtitle="+4.2% this month" trend="up" />
-        <MetricCard title="Active Investments" value="3,450" subtitle="Across 4 products" />
-        <MetricCard title="Total Loan Value" value="₦ 2.1B" subtitle="Active disbursed capital" />
-        <MetricCard title="Pending Loans" value="45" subtitle="Requires approval" isAlert />
+        <AdminMetric label="Total Investment Value" value="₦ 8.5B" detail="+4.2% this month" />
+        <AdminMetric label="Active Investments" value="3,450" detail="Across 4 products" />
+        <AdminMetric label="Total Loan Value" value="₦ 2.1B" detail="Active disbursed capital" />
+        <AdminMetric label="Pending Loans" value="45" detail="Requires approval" icon={<AlertTriangle size={14} />} />
       </div>
 
       {/* TABS & FILTERS */}
@@ -84,24 +85,6 @@ export default function InvestmentsLoansPage() {
         </div>
 
       </div>
-    </div>
-  );
-}
-
-// --- Metrics Card ---
-function MetricCard({ title, value, subtitle, trend, isAlert }: any) {
-  return (
-    <div className={`p-5 rounded-xl border shadow-sm flex flex-col justify-center relative overflow-hidden transition-all hover:shadow-md ${
-      isAlert 
-        ? 'bg-red-50 border-red-100 dark:bg-red-900/10 dark:border-red-900/30' 
-        : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700'
-    }`}>
-      <p className="text-sm text-gray-500 font-medium mb-2">{title}</p>
-      <h3 className={`text-2xl font-bold mb-1 ${isAlert ? 'text-red-600 dark:text-red-500' : 'text-gray-900 dark:text-white'}`}>{value}</h3>
-      <span className={`text-xs ${isAlert ? 'text-red-500 font-semibold flex items-center gap-1' : 'text-gray-400'}`}>
-        {isAlert && <AlertTriangle size={12}/>}
-        {subtitle}
-      </span>
     </div>
   );
 }

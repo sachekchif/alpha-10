@@ -30,6 +30,7 @@ import {
   useUnlockLoginMutation,
   RetailUser,
 } from '@/auth/services/retailApi';
+import { AdminMetric } from '@/components/dashboard/AdminPageShell';
 
 const kycStyles: Record<string, string> = {
   Approved: 'text-green-600 bg-green-50 dark:bg-green-900/20 dark:text-green-400',
@@ -43,33 +44,6 @@ const statusStyles: Record<string, string> = {
   Suspended: 'text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-400',
   Deleted: 'text-gray-600 bg-gray-100 dark:bg-gray-700 dark:text-gray-400',
 };
-
-function StatCard({
-  label,
-  value,
-  icon,
-  color,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ReactNode;
-  color: 'blue' | 'green' | 'red';
-}) {
-  const colors = {
-    blue: 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400',
-    green: 'bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400',
-    red: 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400',
-  };
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5 flex items-center gap-4">
-      <div className={`p-3 rounded-xl ${colors[color]}`}>{icon}</div>
-      <div>
-        <p className="text-sm text-gray-500 font-medium">{label}</p>
-        <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
-      </div>
-    </div>
-  );
-}
 
 export default function RetailUsersPage() {
   const router = useRouter();
@@ -158,23 +132,26 @@ export default function RetailUsersPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard
+        <AdminMetric
           label="Total Retail Users"
           value={isLoading ? '...' : totalUsersCount}
           icon={<Users size={18} />}
-          color="blue"
+          detail="Registered Retail customers"
+          isLoading={isLoading}
         />
-        <StatCard
+        <AdminMetric
           label="KYC Approved (Page)"
           value={isLoading ? '...' : kycApprovedCount}
           icon={<UserCheck size={18} />}
-          color="green"
+          detail="Approved customers on this page"
+          isLoading={isLoading}
         />
-        <StatCard
+        <AdminMetric
           label="Suspended (Page)"
           value={isLoading ? '...' : suspendedCount}
           icon={<UserX size={18} />}
-          color="red"
+          detail="Suspended customers on this page"
+          isLoading={isLoading}
         />
       </div>
 

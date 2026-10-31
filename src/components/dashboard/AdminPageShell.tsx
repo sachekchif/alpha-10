@@ -1,4 +1,5 @@
 import React from 'react';
+import { Activity } from 'lucide-react';
 
 interface AdminPageShellProps {
   title: string;
@@ -52,6 +53,7 @@ export function AdminPanel({ title, description, actions, children }: AdminPanel
 interface AdminMetricProps {
   label: string;
   value?: string | number;
+  icon?: React.ReactNode;
   detail?: string;
   isLoading?: boolean;
   error?: string;
@@ -61,6 +63,7 @@ interface AdminMetricProps {
 export function AdminMetric({
   label,
   value,
+  icon,
   detail,
   isLoading = false,
   error,
@@ -68,25 +71,31 @@ export function AdminMetric({
 }: AdminMetricProps) {
   return (
     <article className="admin-metric" aria-live="polite">
-      <h2 className="admin-metric__label">{label}</h2>
-      {error ? (
-        <div className="admin-metric__detail text-red-700" role="alert">
-          <p>{error}</p>
-          {onRetry && (
-            <button type="button" className="mt-2 font-semibold underline" onClick={onRetry}>
-              Retry
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          <p className="admin-metric__value">
-            {isLoading ? <span className="sr-only">Loading</span> : (value ?? '—')}
-            {isLoading && <span className="inline-block h-7 w-20 animate-pulse rounded bg-gray-200 align-middle" aria-hidden="true" />}
-          </p>
-          {detail && <p className="admin-metric__detail">{detail}</p>}
-        </>
-      )}
+      <span className="admin-metric__accent" aria-hidden="true" />
+      <header className="admin-metric__header">
+        <h2 className="admin-metric__label">{label}</h2>
+        <span className="admin-metric__icon" aria-hidden="true">
+          {icon ?? <Activity size={14} />}
+        </span>
+      </header>
+      <p className="admin-metric__value">
+        {isLoading ? (
+          <>
+            <span className="sr-only">Loading</span>
+            <span className="admin-metric__skeleton" aria-hidden="true" />
+          </>
+        ) : (
+          value ?? '—'
+        )}
+      </p>
+      <div className={`admin-metric__detail${error ? ' admin-metric__detail--error' : ''}`}>
+        <span>{error || detail || '\u00a0'}</span>
+        {error && onRetry && (
+          <button type="button" className="font-semibold underline" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </div>
     </article>
   );
 }

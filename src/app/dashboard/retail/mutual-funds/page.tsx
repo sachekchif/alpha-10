@@ -2,12 +2,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Modal, Drawer, Select, Switch } from 'antd';
+import { Modal, Drawer, Switch } from 'antd';
 import {
   PieChart, Plus, Search, Loader2, AlertCircle,
   RefreshCw, Pencil, Trash2, Check, Star, Filter,
-  Sparkles, DollarSign, ShieldCheck, TrendingUp, BarChart2, Layers, Clock,
-  Wifi, Play, Upload, X, ArrowUpRight,
+  TrendingUp, Wifi, Upload, X,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -37,7 +36,7 @@ const emptyForm = (): CreateMutualFundRequest => ({
   riskLevel: 'Low Risk',
   isRecommended: false,
   durationLabel: '12 – 36 months',
-  expectedYieldLabel: '14.5% p.a.',
+  expectedYieldLabel: '',
   howYouEarnText: 'Yield is calculated daily and paid monthly into your investment wallet.',
   isActive: true,
   displayOrder: 0,
@@ -83,9 +82,6 @@ function MutualFundsContent() {
     : [];
   const totalCount: number = (rawData as any)?.totalCount ?? items.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-  const activeCount = items.filter((i) => i.isActive).length;
-  const recommendedCount = items.filter((i) => i.isRecommended).length;
 
   // Find maximum display order for dynamic auto-assignment
   const maxDisplayOrder = useMemo(() => {
@@ -136,7 +132,7 @@ function MutualFundsContent() {
       riskLevel: item.riskLevel ?? 'Low Risk',
       isRecommended: item.isRecommended ?? false,
       durationLabel: item.durationLabel ?? '12 – 36 months',
-      expectedYieldLabel: item.expectedYieldLabel ?? '14.5% p.a.',
+      expectedYieldLabel: item.expectedYieldLabel ?? '',
       howYouEarnText: item.howYouEarnText ?? '',
       isActive: item.isActive ?? true,
       displayOrder: item.displayOrder ?? 0,
@@ -246,38 +242,6 @@ function MutualFundsContent() {
             <Plus size={15} /> Add Mutual Fund
           </button>
         </div>
-      </div>
-
-      {/* ── Analytics Stats Bar ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          cardTitle="Total Mutual Funds"
-          value={isFetching ? '—' : String(totalCount)}
-          topText={`${activeCount} active in app`}
-          icon={<PieChart size={15} className="text-gray-400 shrink-0" />}
-          subText="Listed investment products"
-        />
-        <StatCard
-          cardTitle="Recommended Funds"
-          value={String(recommendedCount)}
-          topText="Featured for investors"
-          icon={<Star size={15} className="text-gray-400 shrink-0" />}
-          subText="High rating recommendation"
-        />
-        <StatCard
-          cardTitle="Avg Expected Yield"
-          value="14.8% p.a."
-          topText="+2.4% from last quarter"
-          icon={<TrendingUp size={15} className="text-gray-400 shrink-0" />}
-          subText="Average portfolio return"
-        />
-        <StatCard
-          cardTitle="Portfolio Status"
-          value="100% Active"
-          topText="All systems operational"
-          icon={<Layers size={15} className="text-gray-400 shrink-0" />}
-          subText="Synchronized with mobile LMS"
-        />
       </div>
 
       {/* ── Main Mutual Funds Table Container ────────────────────────────── */}
@@ -427,7 +391,7 @@ function MutualFundsContent() {
                   <img src={coverImage} alt="Cover Preview" className="w-full h-full object-cover opacity-85" />
                   <div className="absolute inset-0 bg-black/20 flex flex-col items-center justify-center p-4">
                     <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-sm mb-1">
-                      {form.expectedYieldLabel || '14.5% p.a.'}
+                      {form.expectedYieldLabel || 'Not specified'}
                     </span>
                     <span className="text-white font-bold text-base truncate max-w-xs">{form.displayName || 'Mutual Fund Title'}</span>
                   </div>
@@ -503,7 +467,7 @@ function MutualFundsContent() {
                   value={form.expectedYieldLabel}
                   onChange={(e) => setForm({ ...form, expectedYieldLabel: e.target.value })}
                   className="w-full bg-gray-50 dark:bg-gray-800/60 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
-                  placeholder="e.g. 14.5% p.a."
+                  placeholder="Enter expected yield"
                 />
               </div>
 
@@ -661,24 +625,6 @@ function MutualFundsContent() {
   );
 }
 
-function StatCard({
-  cardTitle, value, topText, icon, subText,
-}: { cardTitle: string; value: string; topText: string; icon: React.ReactNode; subText: string }) {
-  return (
-    <div className="bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-100 dark:border-gray-700/80 shadow-xs flex flex-col justify-between">
-      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-2">
-        <span className="font-semibold uppercase tracking-wider text-[10px]">{cardTitle}</span>
-        {icon}
-      </div>
-      <div>
-        <p className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">{value}</p>
-        <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">{topText}</p>
-      </div>
-      <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-2 border-t border-gray-50 dark:border-gray-800 pt-2">{subText}</p>
-    </div>
-  );
-}
-
 function MutualFundRow({
   item, index, onView, onEdit, onDelete,
 }: { item: MutualFundContent; index: number; onView: () => void; onEdit: () => void; onDelete: () => void }) {
@@ -718,7 +664,7 @@ function MutualFundRow({
       {/* 4. Expected Yield & Duration */}
       <div className="hidden md:flex col-span-2 flex-col justify-center items-center text-xs">
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-          <TrendingUp size={11} /> {item.expectedYieldLabel || '14.5% p.a.'}
+          <TrendingUp size={11} /> {item.expectedYieldLabel || 'Not specified'}
         </span>
         <span className="text-[10px] text-gray-400 mt-1">
           {item.durationLabel || '12 – 36 months'}

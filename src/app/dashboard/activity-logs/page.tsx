@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useGetAuditTrailQuery } from '@/auth/services/adminApi';
+import { useGetAuditTrailQuery, type AuditTrailEntry } from '@/auth/services/adminApi';
 import { Select, Dropdown } from 'antd';
-import { Search, ChevronLeft, ChevronRight, User, AlertCircle, FileText, Filter, X, Copy, Check, MoreVertical } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, User, AlertCircle, FileText, X, Copy, Check, MoreVertical } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
+import { AdminMetric, AdminPageShell, AdminPanel } from '@/components/dashboard/AdminPageShell';
 
 const ACTIVITY_LOGS_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'checkbox', align: 'center' },
@@ -24,7 +25,7 @@ export default function ActivityLogsPage() {
   const [referenceId, setReferenceId] = useState('');
   const [moduleFilter, setModuleFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
-  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<AuditTrailEntry | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleCopy = (text: string, type: string) => {
@@ -33,7 +34,7 @@ export default function ActivityLogsPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const { data: response, isLoading, isError, error, refetch } = useGetAuditTrailQuery({
+  const { data: response, isLoading, isError, refetch } = useGetAuditTrailQuery({
     pageNumber: page,
     pageSize,
     referenceId: referenceId || undefined,
@@ -102,17 +103,27 @@ export default function ActivityLogsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-2.5 max-w-[1600px] mx-auto h-full">
-      {/* Page Header */}
-      <div className="mb-0.5">
-        <h1 className="text-lg font-medium text-gray-900 dark:text-white">Activity Logs</h1>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Audit trail of administrative actions and system events.
-        </p>
+    <AdminPageShell
+      title="Activity Logs"
+      description="Audit trail of administrative actions and system events."
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <AdminMetric
+          label="Audit records"
+          value={totalCount.toLocaleString()}
+          detail="Total records returned by the Admin API"
+          isLoading={isLoading}
+          error={isError ? 'Activity count could not be loaded.' : undefined}
+          onRetry={() => void refetch()}
+        />
       </div>
 
-      {/* Main Table Card */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-md flex flex-col flex-1 shadow-none overflow-hidden">
+      <AdminPanel
+        title="Audit trail"
+        description="Review activity, filter records, and inspect event details."
+        actions={<span className="text-sm text-gray-500" aria-live="polite">{totalCount.toLocaleString()} records</span>}
+      >
+        <div className="flex flex-col overflow-hidden">
         
         {/* Always-Visible Filter Toolbar */}
         <div className="p-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60 flex flex-wrap items-center justify-between gap-2.5">
@@ -338,6 +349,7 @@ export default function ActivityLogsPage() {
           </div>
         )}
       </div>
+      </AdminPanel>
 
       {/* Details Drawer Overlay */}
       <AnimatePresence>
@@ -429,7 +441,7 @@ export default function ActivityLogsPage() {
                       <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Reference ID</label>
                       <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700">
                         <span className="font-mono text-xs text-gray-600 dark:text-gray-300 truncate mr-2">{selectedEvent.referenceId}</span>
-                        <button onClick={() => handleCopy(selectedEvent.referenceId, 'ref')} className="p-1.5 text-gray-400 hover:text-[#961A1C] transition-colors bg-white dark:bg-gray-900 shadow-sm rounded-md border border-gray-200 dark:border-gray-700 shrink-0">
+                        <button onClick={() => selectedEvent.referenceId && handleCopy(selectedEvent.referenceId, 'ref')} className="p-1.5 text-gray-400 hover:text-[#961A1C] transition-colors bg-white dark:bg-gray-900 shadow-sm rounded-md border border-gray-200 dark:border-gray-700 shrink-0">
                           {copiedId === 'ref' ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
                         </button>
                       </div>
@@ -441,6 +453,6 @@ export default function ActivityLogsPage() {
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </AdminPageShell>
   );
 }

@@ -3,8 +3,8 @@
 import React, { useState, useMemo } from 'react';
 import { Drawer, Switch, Modal, Pagination } from 'antd';
 import {
-  Plus, Pencil, Trash2, X, Loader2, AlertCircle,
-  RefreshCw, Check, Search, BarChart3, Clock, Percent, ShieldCheck
+  Plus, Pencil, Trash2, Loader2, AlertCircle,
+  RefreshCw, Check, Search
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -36,67 +36,42 @@ export default function PortfolioSettingsPage() {
 function PortfolioSettingsContent() {
   const [activeTab, setActiveTab] = useState<Tab>('categories');
 
-  const { data: catData, isFetching: isCatFetching } = useGetPortfolioCategoriesQuery();
-  const { data: durData, isFetching: isDurFetching } = useGetPortfolioDurationsQuery();
-
-  const categories: PortfolioCategory[] = Array.isArray(catData?.data)
-    ? catData.data
-    : Array.isArray((catData?.data as any)?.items) ? (catData?.data as any).items : [];
-
-  const durations: PortfolioDuration[] = Array.isArray(durData?.data)
-    ? durData.data
-    : Array.isArray((durData?.data as any)?.items) ? (durData?.data as any).items : [];
-
-  const activeCategoriesCount = categories.filter((c) => c.isActive).length;
-  const activeDurationsCount = durations.filter((d) => d.isActive).length;
+  const { isFetching: isCatFetching, refetch: refetchCategories } = useGetPortfolioCategoriesQuery();
+  const { isFetching: isDurFetching, refetch: refetchDurations } = useGetPortfolioDurationsQuery();
 
   return (
-    <div className="flex flex-col gap-6 pb-12 w-full">
+    <div className="space-y-4 pb-12 w-full font-sans">
       
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-2 border-b border-gray-200 dark:border-gray-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
+          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
             Portfolio Settings
           </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Manage portfolio risk categories, duration terms, and yield parameters for retail investors
           </p>
         </div>
-      </div>
-
-      {/* Top Analytics KPI Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Portfolio Categories</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{isCatFetching ? '—' : String(categories.length)}</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">{activeCategoriesCount} active categories</span>
-        </div>
-
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Duration Terms</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{isDurFetching ? '—' : String(durations.length)}</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">{activeDurationsCount} lock-in terms available</span>
-        </div>
-
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Max Yield Tier</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">18.5% p.a.</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">Upper bound return rate</span>
-        </div>
-
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Configuration Status</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">Live Sync</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">Mobile app parameters active</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              void Promise.all([refetchCategories(), refetchDurations()]);
+            }}
+            disabled={isCatFetching || isDurFetching}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={isCatFetching || isDurFetching ? 'animate-spin' : ''} />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
       {/* Main Tabbed Container */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col overflow-hidden">
 
         {/* Tab Header */}
-        <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-700 px-6 pt-2 gap-6 bg-gray-50/50 dark:bg-gray-900/30">
+        <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 px-4 pt-2 gap-6 bg-gray-50/50 dark:bg-gray-900">
           <button
             onClick={() => setActiveTab('categories')}
             className={`pb-3 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
@@ -624,12 +599,14 @@ function DurationsTab() {
 
                   <td className="px-5 py-3.5 whitespace-nowrap">
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      {item.expectedReturnMinPercent ?? 0}% – {item.expectedReturnMaxPercent ?? 0}% p.a.
+                      {item.expectedReturnMinPercent != null && item.expectedReturnMaxPercent != null
+                        ? `${item.expectedReturnMinPercent}% – ${item.expectedReturnMaxPercent}% p.a.`
+                        : 'Not specified'}
                     </span>
                   </td>
 
                   <td className="px-5 py-3.5 text-center font-mono">
-                    {item.earlyExitPenaltyPercent != null ? `${item.earlyExitPenaltyPercent}%` : '0%'}
+                    {item.earlyExitPenaltyPercent != null ? `${item.earlyExitPenaltyPercent}%` : 'Not specified'}
                   </td>
 
                   <td className="px-5 py-3.5 text-center">

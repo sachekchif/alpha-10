@@ -293,6 +293,11 @@ export interface MutualFundTransaction {
 export interface Wallet {
   id?: string;
   userId?: string;
+  customerId?: string;
+  customerName?: string;
+  email?: string;
+  phone?: string;
+  accountNumber?: string;
   walletNumber?: string;
   balance?: number;
   ledgerBalance?: number;
@@ -301,6 +306,47 @@ export interface Wallet {
   isSuspended?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface RetailWalletsFilter {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+  minBalance?: number;
+  maxBalance?: number;
+  from?: string;
+  to?: string;
+  sortBy?: string;
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface RetailWalletsResponse {
+  items?: Wallet[];
+  data?: Wallet[];
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface RetailVirtualAccountsFilter {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+  customerId?: string;
+  from?: string;
+  to?: string;
+  sortBy?: string;
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface RetailVirtualAccountsResponse {
+  items?: VirtualAccount[];
+  data?: VirtualAccount[];
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface SymplusHolding {
@@ -365,6 +411,7 @@ export interface LedgerTransaction {
 export interface VirtualAccount {
   id?: string;
   userId?: string;
+  customerId?: string;
   accountNumber?: string;
   accountName?: string;
   bankName?: string;
@@ -673,8 +720,10 @@ export const retailApi = createApi({
     'MutualFundTransactions',
     'MutualFundInterest',
     'Wallet',
+    'Wallets',
     'LedgerTransactions',
     'VirtualAccount',
+    'VirtualAccounts',
     'VaInflows',
     'VaTransfers',
     'Transfers',
@@ -1006,6 +1055,17 @@ export const retailApi = createApi({
       providesTags: (_result, _error, id) => [{ type: 'Wallet', id }],
     }),
 
+    getRetailWallets: builder.query<ApiResponse<RetailWalletsResponse | Wallet[]>, RetailWalletsFilter>({
+      query: (filter = {}) => {
+        const params = new URLSearchParams();
+        Object.entries(filter).forEach(([key, value]) => {
+          if (value !== undefined && value !== '') params.set(key, String(value));
+        });
+        return `/retail/wallets?${params.toString()}`;
+      },
+      providesTags: ['Wallets'],
+    }),
+
     suspendWallet: builder.mutation<ApiResponse<unknown>, string>({
       query: (id) => ({
         url: `/retail/users/${id}/wallet/suspend`,
@@ -1056,6 +1116,17 @@ export const retailApi = createApi({
     getVirtualAccount: builder.query<ApiResponse<VirtualAccount>, string>({
       query: (id) => `/retail/users/${id}/virtual-account`,
       providesTags: (_result, _error, id) => [{ type: 'VirtualAccount', id }],
+    }),
+
+    getRetailVirtualAccounts: builder.query<ApiResponse<RetailVirtualAccountsResponse | VirtualAccount[]>, RetailVirtualAccountsFilter>({
+      query: (filter = {}) => {
+        const params = new URLSearchParams();
+        Object.entries(filter).forEach(([key, value]) => {
+          if (value !== undefined && value !== '') params.set(key, String(value));
+        });
+        return `/retail/virtual-accounts?${params.toString()}`;
+      },
+      providesTags: ['VirtualAccounts'],
     }),
 
     getVaInflows: builder.query<ApiResponse<VirtualAccountInflow[]>, string>({
@@ -1354,12 +1425,14 @@ export const {
   useLazyGetMutualFundAccruedInterestQuery,
   // Wallet & Transactions
   useGetWalletQuery,
+  useGetRetailWalletsQuery,
   useSuspendWalletMutation,
   useActivateWalletMutation,
   useGetLedgerTransactionsQuery,
   useGetLedgerTransactionByIdQuery,
   // Virtual Accounts
   useGetVirtualAccountQuery,
+  useGetRetailVirtualAccountsQuery,
   useGetVaInflowsQuery,
   useGetVaTransfersQuery,
   // Transfers & Banks

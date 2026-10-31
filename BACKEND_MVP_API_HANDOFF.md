@@ -99,37 +99,42 @@ No new Retail transfer-list endpoint is requested. The MVP does not need `curren
 
 If the Retail Transactions screen requires additional filters, agree on those individually before adding them. Possible examples are transaction type, customer ID, amount range, or sorting, but request these only if the screen actually exposes and needs them.
 
-## 3. Global Wallets and Virtual Accounts — optional for MVP
+## 3. Global Retail Wallets and Virtual Accounts — required admin screens
 
-The global pages are useful only if staff need to search wallets or virtual accounts across all customers, rather than opening an individual customer record.
+The admin UI needs separate platform-wide search pages for wallets and virtual accounts. These lists are distinct from the per-customer wallet and virtual-account details already available through Retail customer records.
 
 ### 3.1 Global wallets
 
-If platform-wide wallet search is needed at launch and no suitable list endpoint exists, add:
+If no suitable list endpoint exists, add:
 
 **Proposed:** `GET /api/retail/wallets`
 
 Suggested filters: `page`, `pageSize`, `search` (wallet/customer ID, customer name/email/phone, or account number), `status`, `minBalance`, `maxBalance`, `from`, `to`, `sortBy`, and `sortDirection`.
 
-The response should include wallet/customer identifiers, balance, status, and relevant timestamps. If staff can handle the required work through customer records, defer this endpoint and keep the global page out of MVP navigation.
+The response should include wallet/customer identifiers, balance, status, and relevant timestamps. The admin page will show the API-provided total and paginated wallet records; it will not infer platform-wide balances or status totals from the current page.
 
 ### 3.2 Global virtual accounts
 
-If platform-wide virtual-account search is needed at launch and no suitable list endpoint exists, add:
+If no suitable list endpoint exists, add:
 
 **Proposed:** `GET /api/retail/virtual-accounts`
 
 Suggested filters: `page`, `pageSize`, `search` (customer, account number, or bank), `status`, `customerId`, `from`, `to`, `sortBy`, and `sortDirection`.
 
-The response should include virtual-account/customer identifiers, account number, bank/provider, status, and created/updated timestamps. If staff can handle the required work through customer records, defer this endpoint and keep the global page out of MVP navigation.
+The response should include virtual-account/customer identifiers, account number, bank/provider, status, and created/updated timestamps. The admin page will show the API-provided total and paginated account records.
 
-## 4. Bill payments — depends on the operating model
+## 4. Bill payments — admin monitoring
 
-If bill payments are provided by an external service and staff will use that provider's portal to investigate issues for MVP, no bill-payment admin API is requested for launch.
+The MVP admin panel needs a bill-payment ledger so support and operations staff can search and inspect payment outcomes without using the provider's portal for routine investigation.
 
-If staff need to investigate payments from this admin panel, expose the bill-payment records the backend already receives or stores from the provider. The admin screen could then show the customer, reference, service/provider, amount, status, and failure details.
+If bill payments are provided by an external service, the backend should continue owning that integration and expose the records it receives or stores. The admin panel does not connect directly to the provider.
 
-The admin panel does not need to connect directly to the external provider if the backend already integrates with it.
+If no suitable list/detail endpoints exist, add:
+
+- `GET /api/admin/bill-payments`
+- `GET /api/admin/bill-payments/{id}`
+
+The list should support pagination, search by reference/customer/biller/service, status, provider, date range, amount range, and stable sorting. Return the customer and transaction references, service/provider, amount/currency, status, timestamp, and provider failure details where available. The details endpoint should provide the same fields plus any safe diagnostic fields useful to staff. No payment initiation, reversal, or provider-management action is requested by this screen.
 
 ## 5. Shared requirements for any new or extended list API
 

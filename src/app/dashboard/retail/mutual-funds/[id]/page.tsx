@@ -2,11 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Modal, Drawer, Select, Switch } from 'antd';
+import { Modal, Drawer, Switch } from 'antd';
 import {
   ArrowLeft, PieChart, Pencil, Trash2, X, Loader2, AlertCircle,
-  Plus, Check, Star, GripVertical, Sparkles, Wifi, TrendingUp,
-  BarChart2, Users, DollarSign, Clock, ShieldCheck, Layers, Award, Zap, Upload,
+  Plus, Check, Star, GripVertical, Wifi, Clock, TrendingUp, Upload,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -83,7 +82,7 @@ function MutualFundDetailContent() {
       riskLevel: fund.riskLevel ?? 'Low Risk',
       isRecommended: fund.isRecommended ?? false,
       durationLabel: fund.durationLabel ?? '12 – 36 months',
-      expectedYieldLabel: fund.expectedYieldLabel ?? '14.5% p.a.',
+      expectedYieldLabel: fund.expectedYieldLabel ?? '',
       howYouEarnText: fund.howYouEarnText ?? '',
       isActive: fund.isActive ?? true,
       displayOrder: fund.displayOrder ?? 0,
@@ -273,43 +272,10 @@ function MutualFundDetailContent() {
               {/* Yield Stat Big Number */}
               <div className="flex items-baseline gap-3">
                 <span className="text-3xl sm:text-4xl font-extrabold text-emerald-400 tracking-tight">
-                  {fund.expectedYieldLabel || '14.5% p.a.'}
-                </span>
-                <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded-md flex items-center gap-1">
-                  <TrendingUp size={12} /> +17.42% YTD
+                  {fund.expectedYieldLabel || 'Not specified'}
                 </span>
               </div>
 
-              {/* Chart Performance Line Visual Indicator */}
-              <div className="space-y-2 pt-2">
-                <div className="flex items-center justify-between text-[11px] text-gray-400">
-                  <span>Performance Trend</span>
-                  <div className="flex gap-2 text-[10px] font-bold">
-                    <span className="text-white bg-gray-800 px-2 py-0.5 rounded">1W</span>
-                    <span className="text-gray-400 px-2 py-0.5">1M</span>
-                    <span className="text-gray-400 px-2 py-0.5">6M</span>
-                    <span className="text-gray-400 px-2 py-0.5">1Y</span>
-                  </div>
-                </div>
-
-                {/* Simulated Growth Chart Curve */}
-                <div className="relative w-full h-24 bg-gray-850/50 rounded-xl overflow-hidden border border-gray-800/80 flex items-end p-2">
-                  <svg className="w-full h-full text-emerald-400/80 overflow-visible" viewBox="0 0 400 60" fill="none">
-                    <path
-                      d="M0 50 Q 50 40, 100 45 T 200 30 T 300 20 T 400 5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M0 50 Q 50 40, 100 45 T 200 30 T 300 20 T 400 5 L 400 60 L 0 60 Z"
-                      fill="currentColor"
-                      fillOpacity="0.1"
-                    />
-                  </svg>
-                </div>
-              </div>
             </div>
 
             {/* Navigation Tabs (Overview / Allocations / Holdings) */}
@@ -586,56 +552,8 @@ function MutualFundDetailContent() {
 
           </div>
 
-          {/* ── 30% Right Sidebar: Analytics & Fund Conditions (lg:col-span-4) */}
+          {/* ── 30% Right Sidebar: Fund Conditions (lg:col-span-4) */}
           <div className="lg:col-span-4 space-y-6">
-
-            {/* Investor & Portfolio Performance Analytics */}
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 p-5 space-y-4 shadow-xs">
-              <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
-                <BarChart2 size={16} className="text-[#961A1C]" />
-                <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                  Investor & AUM Analytics
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Users size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Investors</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">12,450</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">+14% this month</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <DollarSign size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Total AUM</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">₦1.25B</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">+8.5% growth</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Award size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Avg Deposit</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">₦100,000</p>
-                  <p className="text-[10px] text-gray-400 font-medium">Per investor</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Zap size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Return YTD</span>
-                  </div>
-                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">+17.4%</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">Outperforming</p>
-                </div>
-              </div>
-            </div>
 
             {/* Fund Yield & Duration Cards */}
             <div className="space-y-3">
@@ -645,7 +563,7 @@ function MutualFundDetailContent() {
                   Expected Yield Rate
                 </span>
                 <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                  {fund.expectedYieldLabel || '14.5% p.a.'}
+                  {fund.expectedYieldLabel || 'Not specified'}
                 </span>
                 <p className="text-[11px] text-gray-500 font-medium">Calculated daily & paid monthly into investment wallet</p>
               </div>

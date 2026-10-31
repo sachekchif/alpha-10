@@ -50,37 +50,6 @@ import {
 } from '@/auth/services/adminApi';
 import { useToast } from '@/auth/components/ToastContainer';
 
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, icon, subText }: StatCardProps) {
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {cardTitle}
-        </span>
-        <span className="p-1 rounded bg-gray-50 dark:bg-gray-700 text-[#961A1C]">
-          {icon}
-        </span>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        <span>{subText}</span>
-      </div>
-    </div>
-  );
-}
-
 function priorityBadgeColor(priority: string) {
   const p = (priority || '').toLowerCase();
   if (p === 'critical') return 'text-red-700 bg-red-50 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800';
@@ -180,7 +149,7 @@ function SupportContent() {
     useGetAdminUsersQuery({ pageNumber: 1, pageSize: 100 });
   const adminUsers = useMemo(() => extractAdminUsers(adminUsersData), [adminUsersData]);
 
-  const { data: categoriesData, isFetching: isFetchingCategories, refetch: refetchCategories } = useGetSupportCategoriesQuery();
+  const { data: categoriesData, refetch: refetchCategories } = useGetSupportCategoriesQuery();
   const { data: macrosData, refetch: refetchMacros } = useGetSupportMacrosQuery();
 
   const [createCategory, { isLoading: isCreatingCategory }] = useCreateSupportCategoryMutation();
@@ -202,22 +171,6 @@ function SupportContent() {
   );
 
   const filteredCases = casesList;
-
-  // Analytics Stats
-  const openCasesCount = useMemo(
-    () => casesList.filter((c) => c.status !== 'Resolved').length,
-    [casesList]
-  );
-
-  const overdueCasesCount = useMemo(
-    () => casesList.filter((c) => c.isOverdue === true).length,
-    [casesList]
-  );
-
-  const activeCategoriesCount = useMemo(
-    () => categoriesList.filter((c) => c.isActive !== false).length,
-    [categoriesList]
-  );
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,34 +251,6 @@ function SupportContent() {
             </button>
           )}
         </div>
-      </div>
-
-      {/* ── Stat Cards (Unified Single Brand Color Accent) ──────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard
-          cardTitle="Total Tickets"
-          value={isFetchingCases ? '—' : String(totalCasesCount)}
-          icon={<MessageSquare size={14} className="text-[#961A1C]" />}
-          subText="Recorded customer inquiry cases"
-        />
-        <StatCard
-          cardTitle="Unresolved on This Page"
-          value={isFetchingCases ? '—' : String(openCasesCount)}
-          icon={<Clock size={14} className="text-[#961A1C]" />}
-          subText="Open cases in the current result page"
-        />
-        <StatCard
-          cardTitle="Overdue on This Page"
-          value={isFetchingCases ? '—' : String(overdueCasesCount)}
-          icon={<AlertTriangle size={14} className="text-[#961A1C]" />}
-          subText="Cases flagged overdue in this result page"
-        />
-        <StatCard
-          cardTitle="Active Categories"
-          value={isFetchingCategories ? '—' : String(activeCategoriesCount)}
-          icon={<Layers size={14} className="text-[#961A1C]" />}
-          subText="Configured case routing types"
-        />
       </div>
 
       {/* ── Main Tabbed Content Card (New Table Design) ─────────────────────── */}

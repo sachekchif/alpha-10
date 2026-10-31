@@ -4,9 +4,8 @@ import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Modal, Drawer, Select, Switch } from 'antd';
 import {
-  ArrowLeft, BookOpen, Pencil, Trash2, X, Loader2, AlertCircle,
-  Check, Shield, BarChart2, TrendingUp, Clock, Eye, Sparkles,
-  Wifi, Play, Plus, Upload, Users, Award, Zap,
+  ArrowLeft, Pencil, Trash2, X, Loader2, AlertCircle,
+  Check, Wifi, Play, Plus, Upload,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -293,56 +292,8 @@ function InvestmentEducationDetailContent() {
 
           </div>
 
-          {/* ── 30% Right Sidebar: Analytics & Conditions (lg:col-span-4) ─ */}
+          {/* ── 30% Right Sidebar: Conditions (lg:col-span-4) ─ */}
           <div className="lg:col-span-4 space-y-6">
-
-            {/* Engagement & Viewer Analytics */}
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 p-5 space-y-4 shadow-xs">
-              <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
-                <BarChart2 size={16} className="text-[#961A1C]" />
-                <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                  Viewership Analysis
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Users size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Total Viewers</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">48,200</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">+18% this month</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Award size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Completion</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">71.4%</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">+4.2% completion</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Clock size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Avg Watch Time</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">4.2 min</p>
-                  <p className="text-[10px] text-gray-400 font-medium">Per session</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-                    <Zap size={13} />
-                    <span className="text-[10px] font-semibold uppercase">Active Now</span>
-                  </div>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">1,420</p>
-                  <p className="text-[10px] text-emerald-600 font-medium">Learning live</p>
-                </div>
-              </div>
-            </div>
 
             {/* Separate Cards for Capital, ROI, and Withdrawal */}
             <div className="space-y-3">

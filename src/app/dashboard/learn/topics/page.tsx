@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   FolderTree,
@@ -9,20 +8,15 @@ import {
   Search,
   ChevronRight,
   ChevronLeft,
-  X,
   Loader2,
   AlertCircle,
   RefreshCw,
   Pencil,
   Trash2,
   Check,
-  Tag,
-  FileText,
   MoreHorizontal,
   Eye,
   Copy,
-  Hash,
-  Percent,
   LayoutGrid,
   List,
 } from 'lucide-react';
@@ -125,13 +119,6 @@ function TopicsManagementContent() {
     const start = (pageNumber - 1) * PAGE_SIZE;
     return filteredTopics.slice(start, start + PAGE_SIZE);
   }, [filteredTopics, pageNumber, PAGE_SIZE]);
-
-  const activeCount = useMemo(() => topics.filter((t) => t.isActive).length, [topics]);
-  const inactiveCount = useMemo(() => topics.filter((t) => !t.isActive).length, [topics]);
-  const userPercentage = useMemo(() => {
-    if (!topics.length) return '0.0%';
-    return ((activeCount / topics.length) * 100).toFixed(1) + '%';
-  }, [topics.length, activeCount]);
 
   // Handlers
   const handleOpenCreate = () => {
@@ -260,38 +247,6 @@ function TopicsManagementContent() {
             <Plus size={14} /> Add Topic
           </button>
         </div>
-      </div>
-
-      {/* ── Analytics Stats Bar ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard
-          cardTitle="Total"
-          value={isFetching ? '—' : String(topics.length)}
-          topText="Total"
-          icon={<FolderTree size={14} className="text-gray-400 shrink-0" />}
-          subText="Taxonomy categories"
-        />
-        <StatCard
-          cardTitle="Active"
-          value={isFetching ? '—' : String(activeCount)}
-          topText="Active"
-          icon={<Check size={14} className="text-emerald-500 shrink-0" />}
-          subText="Visible to retail users"
-        />
-        <StatCard
-          cardTitle="Inactive"
-          value={isFetching ? '—' : String(inactiveCount)}
-          topText="Inactive"
-          icon={<X size={14} className="text-gray-400 shrink-0" />}
-          subText="Unpublished categories"
-        />
-        <StatCard
-          cardTitle="User Percentage"
-          value={isFetching ? '—' : userPercentage}
-          topText="User Percentage"
-          icon={<Percent size={14} className="text-[#961A1C] shrink-0" />}
-          subText="Curriculum taxonomy reach"
-        />
       </div>
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
@@ -1071,39 +1026,5 @@ function TopicDetailsDrawer({
         </div>
       )}
     </Drawer>
-  );
-}
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  topText?: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, topText, icon, subText }: StatCardProps) {
-  const displayTitle = cardTitle || topText;
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {displayTitle}
-        </span>
-        <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-0.5 rounded transition cursor-pointer">
-          <MoreHorizontal size={15} />
-        </button>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        {icon}
-        <span>{subText}</span>
-      </div>
-    </div>
   );
 }

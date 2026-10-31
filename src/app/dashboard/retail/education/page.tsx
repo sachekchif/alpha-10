@@ -2,13 +2,13 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Dropdown, MenuProps, Modal, Drawer, Select, Switch } from 'antd';
+import { Dropdown, Modal, Drawer, Select, Switch } from 'antd';
 import {
   BookOpen, Plus, Search, ChevronRight, ChevronLeft, X, Loader2, AlertCircle,
-  RefreshCw, Pencil, Trash2, Check, BarChart2, Users, Clock,
+  RefreshCw, Pencil, Trash2, Check, BarChart2,
   TrendingUp, Eye, Shield, Zap, DollarSign, ToggleLeft, ToggleRight,
-  GraduationCap, Target, FileText, Filter, MoreHorizontal, MoreVertical, Sparkles,
-  Play, Upload, Wifi, Image as ImageIcon, Copy, Percent,
+  GraduationCap, Target, MoreVertical,
+  Play, Upload, Wifi, Copy,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -142,9 +142,6 @@ function InvestmentEducationContent() {
         : [];
   const totalCount = (rawData as any)?.totalCount ?? items.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const activeCount = items.filter((i) => i.isActive).length;
-  const inactiveCount = Math.max(0, totalCount - activeCount);
-  const userPercentage = totalCount > 0 ? ((activeCount / totalCount) * 100).toFixed(1) + '%' : '0.0%';
 
   // Client-side filter (remove once server-side search/filter is available)
   const filtered = useMemo(() => {
@@ -299,7 +296,7 @@ function InvestmentEducationContent() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
           <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Investment Overview
+            Investment Previews
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Pre-investment summaries shown in the app, with risk parameters for retail investors
@@ -318,41 +315,9 @@ function InvestmentEducationContent() {
             onClick={openCreate}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-sm transition cursor-pointer"
           >
-            <Plus size={14} /> Add Overview
+            <Plus size={14} /> Add Preview
           </button>
         </div>
-      </div>
-
-      {/* ── Analytics Stats Bar ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard
-          cardTitle="Total"
-          value={isFetching ? '—' : String(totalCount)}
-          topText="Total"
-          icon={<FileText size={14} className="text-gray-400 shrink-0" />}
-          subText="All investment overviews"
-        />
-        <StatCard
-          cardTitle="Active"
-          value={isFetching ? '—' : String(activeCount)}
-          topText="Active"
-          icon={<Check size={14} className="text-emerald-500 shrink-0" />}
-          subText="Published to investors"
-        />
-        <StatCard
-          cardTitle="Inactive"
-          value={isFetching ? '—' : String(inactiveCount)}
-          topText="Inactive"
-          icon={<X size={14} className="text-gray-400 shrink-0" />}
-          subText="Unpublished drafts"
-        />
-        <StatCard
-          cardTitle="User Percentage"
-          value={isFetching ? '—' : userPercentage}
-          topText="User Percentage"
-          icon={<Percent size={14} className="text-[#961A1C] shrink-0" />}
-          subText="Overview availability rate"
-        />
       </div>
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
@@ -539,7 +504,7 @@ function InvestmentEducationContent() {
             <div className="flex items-center gap-3">
               <div>
                 <h3 className="text-md font-semibold text-gray-900 dark:text-white">
-                  {drawerMode === 'create' ? 'Add Investment Overview' : 'Edit Investment Overview'}
+                  {drawerMode === 'create' ? 'Add Investment Preview' : 'Edit Investment Preview'}
                 </h3>
               </div>
             </div>
@@ -902,57 +867,6 @@ function InvestmentEducationContent() {
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
-// Card Options Dropdown items
-const getCardMenu = (cardTitle: string): MenuProps => ({
-  items: [
-    { key: '1', label: `View ${cardTitle} Details` },
-    { key: '2', label: 'Export Dataset' },
-    { key: '3', label: 'Configure Thresholds' },
-  ],
-});
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  topText?: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, topText, icon, subText }: StatCardProps) {
-  const displayTitle = cardTitle || topText || '';
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      {/* Small bar at middle left of the card in dark red (#961A1C) */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-
-      {/* Top Row: Title on Left + Options Menu on Right */}
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {displayTitle}
-        </span>
-        <Dropdown menu={getCardMenu(displayTitle)} trigger={['click']} placement="bottomRight">
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-0.5 rounded transition cursor-pointer">
-            <MoreHorizontal size={15} />
-          </button>
-        </Dropdown>
-      </div>
-
-      {/* Middle: Numeric Display with semibold font weight */}
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-
-      {/* Bottom Row: Icon + Subtitle text */}
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        {icon}
-        <span>{subText}</span>
-      </div>
-    </div>
-  );
-}
 
 function EducationRow({
   item, index, onView, onEdit, onDelete, onToggle,
@@ -1178,10 +1092,10 @@ function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; h
       </div>
       <div className="text-center">
         <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-          {hasSearch ? 'No overviews match your search' : 'No investment overviews yet'}
+          {hasSearch ? 'No previews match your search' : 'No investment previews yet'}
         </p>
         <p className="text-xs text-gray-400 mt-1">
-          {hasSearch ? 'Try a different search term or clear your filters.' : 'Create your first investment overview to show users how an investment works.'}
+          {hasSearch ? 'Try a different search term or clear your filters.' : 'Create your first investment preview to show users how an investment works.'}
         </p>
       </div>
       {!hasSearch && (

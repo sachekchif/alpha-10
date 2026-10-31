@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { CreditCard, Search, Filter, Plus, Copy, MoreHorizontal, TrendingUp, Wallet } from 'lucide-react';
+import { AdminMetric } from '@/components/dashboard/AdminPageShell';
 
 const accounts = [
   { id: 1, company: 'TechCorp Innovations Ltd', accountNumber: '0123456789', bank: 'Alpha10 Bank', balance: '₦ 18,200,000', type: 'Naira', status: 'Active', created: '14 Jan 2025' },
@@ -15,19 +16,6 @@ const statusStyles: Record<string, string> = {
   Active: 'text-green-600 bg-green-50 dark:bg-green-900/20 dark:text-green-400',
   Suspended: 'text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-400',
 };
-
-function StatCard({ label, value, icon, color }: { label: string; value: string; icon: React.ReactNode; color: 'blue' | 'purple' | 'green' }) {
-  const colors = { blue: 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400', purple: 'bg-purple-50 text-purple-600 dark:bg-purple-900/20 dark:text-purple-400', green: 'bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400' };
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5 flex items-center gap-4">
-      <div className={`p-3 rounded-xl ${colors[color]}`}>{icon}</div>
-      <div>
-        <p className="text-sm text-gray-500 font-medium">{label}</p>
-        <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
-      </div>
-    </div>
-  );
-}
 
 export default function VirtualAccountsPage() {
   const [search, setSearch] = useState('');
@@ -52,9 +40,9 @@ export default function VirtualAccountsPage() {
         </button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard label="Total Accounts" value={String(accounts.length)} icon={<CreditCard size={18} />} color="blue" />
-        <StatCard label="Active Accounts" value={String(accounts.filter(a => a.status === 'Active').length)} icon={<TrendingUp size={18} />} color="green" />
-        <StatCard label="Total Balance" value="₦ 144.3M" icon={<Wallet size={18} />} color="purple" />
+        <AdminMetric label="Total Accounts" value={String(accounts.length)} icon={<CreditCard size={14} />} detail="Virtual accounts in this directory" />
+        <AdminMetric label="Active Accounts" value={String(accounts.filter(a => a.status === 'Active').length)} icon={<TrendingUp size={14} />} detail="Accounts currently marked active" />
+        <AdminMetric label="Total Balance" value="₦ 144.3M" icon={<Wallet size={14} />} detail="Reported account balance" />
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-gray-100 dark:border-gray-700 flex flex-col md:flex-row gap-4 justify-between">

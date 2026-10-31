@@ -2,19 +2,17 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { Dropdown, Drawer, MenuProps, Modal, Tag } from 'antd';
+import { Dropdown, Drawer, MenuProps, Modal } from 'antd';
 import { maskBvn } from '@/lib/mask';
 import { 
-  FileText, CheckCircle2, XCircle, Clock, Search, Filter, 
-  MoreVertical, Eye, AlertTriangle, User, RefreshCw, Loader2, 
-  Check, X, Copy, ShieldCheck, Building2, Phone, Mail, 
-  CreditCard, ExternalLink, Calendar, MapPin, UserCheck, ShieldAlert
+  CheckCircle2, XCircle, Search,
+  MoreVertical, Eye, User, RefreshCw, Loader2,
+  Check, X, Copy, ShieldCheck, ExternalLink
 } from 'lucide-react';
 import {
   useGetPendingKycQuery,
   useApproveKycMutation,
   useRejectKycMutation,
-  PendingKycItem,
   KycProfile,
   RetailUser,
 } from '@/auth/services/retailApi';
@@ -44,38 +42,6 @@ function CopyButton({ text, label }: { text?: string; label?: string }) {
         <Copy size={12} />
       )}
     </button>
-  );
-}
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string | number;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, icon, subText }: StatCardProps) {
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      {/* Unified Brand Color Accent Indicator on ALL Cards */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {cardTitle}
-        </span>
-        <span className="p-1 rounded bg-gray-50 dark:bg-gray-700 text-[#961A1C]">
-          {icon}
-        </span>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        <span className="truncate">{subText}</span>
-      </div>
-    </div>
   );
 }
 
@@ -282,14 +248,6 @@ export default function KycPage() {
   };
 
   // KPI Metrics Calculation
-  const totalQueueCount = normalizedRecords.length;
-  const pendingCount = normalizedRecords.filter((r) => r.status.toLowerCase() === 'pending').length;
-  const highTierCount = normalizedRecords.filter((r) => (r.kycLevel || 0) >= 40).length;
-  const approvedCount = normalizedRecords.filter((r) => {
-    const s = r.status.toLowerCase();
-    return s.includes('approv') || s.includes('activ') || s.includes('verif');
-  }).length;
-
   const filteredRequests = useMemo(() => {
     let result = normalizedRecords;
 
@@ -399,7 +357,7 @@ export default function KycPage() {
   ];
 
   return (
-    <div className="space-y-6 pb-12 max-w-[1600px] mx-auto font-sans relative">
+    <div className="space-y-4 pb-12 w-full font-sans relative">
       {toastMessage && (
         <div className="fixed top-5 right-5 z-50 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 border border-gray-700 animate-in fade-in">
           <CheckCircle2 className="text-green-400" size={18} />
@@ -408,12 +366,12 @@ export default function KycPage() {
       )}
 
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-200 dark:border-gray-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white font-mono tracking-tight uppercase">
+          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
             KYC Verification Queue
           </h1>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Review and approve pending identity submissions for retail customer accounts
           </p>
         </div>
@@ -425,34 +383,6 @@ export default function KycPage() {
           {isFetching ? <Loader2 size={14} className="animate-spin text-[#961A1C]" /> : <RefreshCw size={14} />}
           Refresh Queue
         </button>
-      </div>
-
-      {/* Metrics Row (Updated Admin-Style Cards with Unified Brand Red Accent) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          cardTitle="Total In Queue"
-          value={totalQueueCount.toLocaleString()}
-          icon={<FileText size={16} />}
-          subText="All submitted KYC requests"
-        />
-        <StatCard
-          cardTitle="Pending Review"
-          value={pendingCount.toLocaleString()}
-          icon={<Clock size={16} />}
-          subText="Awaiting compliance verification"
-        />
-        <StatCard
-          cardTitle="High Tier (40+)"
-          value={highTierCount.toLocaleString()}
-          icon={<ShieldCheck size={16} />}
-          subText="Tier 40 and above requests"
-        />
-        <StatCard
-          cardTitle="Approved / Active"
-          value={approvedCount.toLocaleString()}
-          icon={<CheckCircle2 size={16} />}
-          subText="Verified customer profiles"
-        />
       </div>
 
       {/* Main Table Card (Site-Wide Spreadsheet Grid Design) */}
@@ -470,7 +400,7 @@ export default function KycPage() {
                     : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800'
                 }`}
               >
-                {tab === 'Pending' ? `Pending Review (${pendingCount})` : `All Submissions (${totalQueueCount})`}
+                {tab === 'Pending' ? 'Pending Review' : 'All Submissions'}
               </button>
             ))}
           </div>

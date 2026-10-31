@@ -18,17 +18,14 @@ import {
   KeyRound,
   UserCheck,
   UserX,
+  Fingerprint,
   Eye,
   ShieldAlert,
   AlertTriangle,
   RefreshCw,
-  Fingerprint,
   MapPin,
-  ShieldCheck,
   Calendar,
   ExternalLink,
-  Mail,
-  Phone,
   Copy,
   Check,
   X,
@@ -44,38 +41,7 @@ import {
   RetailUser,
 } from '@/auth/services/retailApi';
 import { maskBvn } from '@/lib/mask';
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, icon, subText }: StatCardProps) {
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      {/* Unified Brand Color Accent Indicator on ALL Cards */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {cardTitle}
-        </span>
-        <span className="p-1 rounded bg-gray-50 dark:bg-gray-700 text-[#961A1C]">
-          {icon}
-        </span>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        <span className="truncate">{subText}</span>
-      </div>
-    </div>
-  );
-}
+import { AdminMetric } from '@/components/dashboard/AdminPageShell';
 
 function getCustomerStatusStyle(status?: string) {
   const s = (status || '').toLowerCase();
@@ -151,7 +117,7 @@ export default function CustomersPage() {
 
   const customerList: RetailUser[] =
     response?.data?.users || response?.data?.items || response?.data?.data || [];
-  const totalCount = response?.data?.totalCount || customerList.length;
+  const totalCount = response?.data?.totalCount ?? customerList.length;
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -262,13 +228,13 @@ export default function CustomersPage() {
     },
   ];
 
-  // Calculated Stats
-  const totalUsersCount = totalCount;
-  const activeCount = customerList.filter((c) => c.status === 'Active').length;
-  const pendingCount = customerList.filter((c) => c.status === 'Pending').length;
-  const biometricsCount = customerList.filter((c) => c.biometricLoginEnabled || c.biometricForTransactionsEnabled).length;
-  const dormantCount = customerList.filter((c) => c.status === 'Dormant').length;
-  const suspendedCount = customerList.filter((c) => c.status === 'Suspended').length;
+  const activeCount = customerList.filter((customer) => customer.status === 'Active').length;
+  const pendingCount = customerList.filter((customer) => customer.status === 'Pending').length;
+  const biometricsCount = customerList.filter(
+    (customer) => customer.biometricLoginEnabled || customer.biometricForTransactionsEnabled,
+  ).length;
+  const dormantCount = customerList.filter((customer) => customer.status === 'Dormant').length;
+  const suspendedCount = customerList.filter((customer) => customer.status === 'Suspended').length;
 
   return (
     <div className="space-y-4 pb-12 w-full font-sans text-gray-900 dark:text-gray-100 relative">
@@ -311,43 +277,48 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      {/* ── Stat Cards (Matching Admin Management Unified Design) ───────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        <StatCard
-          cardTitle="Total Customers"
-          value={isLoading ? '—' : totalUsersCount.toLocaleString()}
-          icon={<Users size={14} className="text-[#961A1C]" />}
-          subText="Registered retail users"
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <AdminMetric
+          label="Total customers"
+          value={totalCount.toLocaleString()}
+          icon={<Users size={14} />}
+          detail="Registered Retail customers"
+          isLoading={isLoading}
         />
-        <StatCard
-          cardTitle="Active Accounts"
-          value={isLoading ? '—' : activeCount.toLocaleString()}
-          icon={<UserCheck size={14} className="text-[#961A1C]" />}
-          subText="Currently active & verified"
+        <AdminMetric
+          label="Active accounts"
+          value={activeCount.toLocaleString()}
+          icon={<UserCheck size={14} />}
+          detail="In the current results"
+          isLoading={isLoading}
         />
-        <StatCard
-          cardTitle="Pending KYC"
-          value={isLoading ? '—' : pendingCount.toLocaleString()}
-          icon={<Clock size={14} className="text-[#961A1C]" />}
-          subText="Awaiting compliance review"
+        <AdminMetric
+          label="Pending KYC"
+          value={pendingCount.toLocaleString()}
+          icon={<Clock size={14} />}
+          detail="In the current results"
+          isLoading={isLoading}
         />
-        <StatCard
-          cardTitle="Biometrics Enabled"
-          value={isLoading ? '—' : biometricsCount.toLocaleString()}
-          icon={<Fingerprint size={14} className="text-[#961A1C]" />}
-          subText="Biometrics authentication active"
+        <AdminMetric
+          label="Biometrics enabled"
+          value={biometricsCount.toLocaleString()}
+          icon={<Fingerprint size={14} />}
+          detail="In the current results"
+          isLoading={isLoading}
         />
-        <StatCard
-          cardTitle="Dormant Accounts"
-          value={isLoading ? '—' : dormantCount.toLocaleString()}
-          icon={<AlertTriangle size={14} className="text-[#961A1C]" />}
-          subText="No transaction activity"
+        <AdminMetric
+          label="Dormant accounts"
+          value={dormantCount.toLocaleString()}
+          icon={<AlertTriangle size={14} />}
+          detail="In the current results"
+          isLoading={isLoading}
         />
-        <StatCard
-          cardTitle="Suspended"
-          value={isLoading ? '—' : suspendedCount.toLocaleString()}
-          icon={<ShieldAlert size={14} className="text-[#961A1C]" />}
-          subText="Restricted or blocked"
+        <AdminMetric
+          label="Suspended"
+          value={suspendedCount.toLocaleString()}
+          icon={<ShieldAlert size={14} />}
+          detail="In the current results"
+          isLoading={isLoading}
         />
       </div>
 
@@ -511,10 +482,6 @@ export default function CustomersPage() {
                                       {initials}
                                     </div>
                                   )}
-                                  <span
-                                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${statusStyle.dot}`}
-                                    title={`Status: ${c.status || 'Active'}`}
-                                  />
                                 </div>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">

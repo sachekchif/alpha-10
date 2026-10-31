@@ -28,6 +28,7 @@ import {
   CheckCircle,
   UserX,
 } from 'lucide-react';
+import { AdminMetric } from '@/components/dashboard/AdminPageShell';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetAdminUsersQuery,
@@ -56,40 +57,6 @@ function roleBadgeColor(role: string) {
   if (r.includes('approv')) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800';
   if (r.includes('initiat')) return 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800';
   return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700';
-}
-
-interface StatCardProps {
-  cardTitle: string;
-  value: string;
-  topText?: string;
-  icon: React.ReactNode;
-  subText: string;
-}
-
-function StatCard({ cardTitle, value, topText, icon, subText }: StatCardProps) {
-  const displayTitle = cardTitle || topText;
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-md p-3.5 shadow-xs border border-gray-200 dark:border-gray-800 relative overflow-hidden flex flex-col justify-between hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
-      {/* Unified Brand Color Accent Indicator on ALL Cards */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] bg-[#961A1C] rounded-r-sm" />
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 tracking-tight">
-          {displayTitle}
-        </span>
-        <span className="p-1 rounded bg-gray-50 dark:bg-gray-700 text-[#961A1C]">
-          {icon}
-        </span>
-      </div>
-      <div className="my-2 pl-2">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight font-mono">
-          {value}
-        </h2>
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 pl-2 pt-1 border-t border-gray-100 dark:border-gray-800">
-        <span>{subText}</span>
-      </div>
-    </div>
-  );
 }
 
 export default function AdminManagementPage() {
@@ -250,29 +217,33 @@ function AdminManagementContent() {
 
       {/* ── Stat Cards (Unified Single Brand Color Accent) ──────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatCard
-          cardTitle="Total Admins"
+        <AdminMetric
+          label="Total Admins"
           value={isFetching ? '—' : String(totalCount)}
           icon={<Users size={14} className="text-[#961A1C]" />}
-          subText="Registered administrative staff"
+          detail="Registered administrative staff"
+          isLoading={isFetching}
         />
-        <StatCard
-          cardTitle="Active Accounts"
+        <AdminMetric
+          label="Active Accounts"
           value={isFetching ? '—' : String(activeCount)}
           icon={<UserCheck size={14} className="text-[#961A1C]" />}
-          subText="Currently active and authorized"
+          detail="Currently active and authorized"
+          isLoading={isFetching}
         />
-        <StatCard
-          cardTitle="Inactive Accounts"
+        <AdminMetric
+          label="Inactive Accounts"
           value={isFetching ? '—' : String(inactiveCount)}
           icon={<UserX size={14} className="text-[#961A1C]" />}
-          subText="Suspended or deactivated staff"
+          detail="Suspended or deactivated staff"
+          isLoading={isFetching}
         />
-        <StatCard
-          cardTitle="SuperAdmins"
+        <AdminMetric
+          label="SuperAdmins"
           value={isFetching ? '—' : String(superAdminCount)}
           icon={<ShieldAlert size={14} className="text-[#961A1C]" />}
-          subText="Full system administrative privileges"
+          detail="Full system administrative privileges"
+          isLoading={isFetching}
         />
       </div>
 
