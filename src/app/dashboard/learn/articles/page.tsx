@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   FileText,
@@ -16,13 +16,10 @@ import {
   Eye,
   FolderTree,
   Clock,
-  Image as ImageIcon,
-  Video as VideoIcon,
   MoreHorizontal,
   Copy,
   Check,
   Star,
-  Upload,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -32,7 +29,6 @@ import {
   useCreateLearnArticleMutation,
   useUpdateLearnArticleMutation,
   useDeleteLearnArticleMutation,
-  useUploadAdminFileMutation,
   LearnArticle,
   CreateLearnArticleRequest,
   LearnTopic,
@@ -90,7 +86,6 @@ const ARTICLE_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'badge', align: 'center', width: 'w-16' },
   { type: 'badge', align: 'center', width: 'w-14' },
   { type: 'badge', align: 'center', width: 'w-12' },
-  { type: 'badge', align: 'center', width: 'w-14' },
   { type: 'badge', align: 'center', width: 'w-12' },
   { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
 ];
@@ -118,8 +113,6 @@ function ArticlesManagementContent() {
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit' | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<LearnArticle | null>(null);
   const [form, setForm] = useState<CreateLearnArticleRequest>(emptyArticleForm());
-  const [coverImagePreview, setCoverImagePreview] = useState<string | null>(null);
-  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // View detail drawer state (stores article ID to call getLearnArticleById API)
@@ -135,13 +128,6 @@ function ArticlesManagementContent() {
   const [createArticle, { isLoading: isCreating }] = useCreateLearnArticleMutation();
   const [updateArticle, { isLoading: isUpdating }] = useUpdateLearnArticleMutation();
   const [deleteArticle, { isLoading: isDeleting }] = useDeleteLearnArticleMutation();
-  const [uploadAdminFile, { isLoading: isUploading }] = useUploadAdminFileMutation();
-
-  useEffect(() => {
-    return () => {
-      if (coverImagePreview?.startsWith('blob:')) URL.revokeObjectURL(coverImagePreview);
-    };
-  }, [coverImagePreview]);
 
   const articles = useMemo(() => extractData<LearnArticle>(articlesData), [articlesData]);
   const topics = useMemo(() => extractData<LearnTopic>(topicsData), [topicsData]);
@@ -181,31 +167,15 @@ function ArticlesManagementContent() {
     return filteredArticles.slice(start, start + PAGE_SIZE);
   }, [filteredArticles, pageNumber, PAGE_SIZE]);
 
-  const handleCoverFileSelect = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Choose an image file for the article cover.', 'Unsupported File');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('The cover image must be 5 MB or smaller.', 'File Too Large');
-      return;
-    }
-    setCoverFile(file);
-    setCoverImagePreview(URL.createObjectURL(file));
-    setForm((previous) => ({ ...previous, mediaType: 'Image' }));
-  };
-
   // Handlers
   const handleOpenCreate = () => {
+    const maxOrder = articles.reduce((max, a) => Math.max(max, a.displayOrder ?? 0), 0);
     setSelectedArticle(null);
     setForm({
       ...emptyArticleForm(),
       topicCode: topics[0]?.code || '',
-      displayOrder: (articles.length || 0) + 1,
+      displayOrder: maxOrder + 1,
     });
-    setCoverImagePreview(null);
-    setCoverFile(null);
     setFormErrors({});
     setDrawerMode('create');
   };
@@ -221,14 +191,12 @@ function ArticlesManagementContent() {
       keyTakeaway: article.keyTakeaway || '',
       level: article.level || 'Beginner',
       readMinutes: article.readMinutes ?? 3,
-      mediaType: article.mediaType || 'None',
-      mediaUrl: article.mediaUrl || '',
+      mediaType: 'None',
+      mediaUrl: '',
       nextArticleCode: article.nextArticleCode || '',
       displayOrder: article.displayOrder ?? 1,
       isActive: article.isActive ?? true,
     });
-    setCoverImagePreview(article.mediaUrl || null);
-    setCoverFile(null);
     setFormErrors({});
     setDrawerMode('edit');
   };
@@ -259,80 +227,27 @@ function ArticlesManagementContent() {
       return;
     }
 
-    const payload: CreateLearnArticleRequest = {
-      ...form,
-      code: generatedCode,
-      mediaType: coverFile ? 'None' : form.mediaType,
-      mediaUrl: coverFile ? '' : form.mediaUrl || '',
-    };
-
     try {
+      const payload: CreateLearnArticleRequest = {
+        ...form,
+        code: generatedCode,
+        mediaType: 'None',
+        mediaUrl: '',
+      };
+
       if (drawerMode === 'create') {
-        const created = await createArticle(payload).unwrap();
-        const articleId = created.data?.id;
-        if (coverFile && !articleId) {
-          toast.error('The article was created, but the API did not return its ID, so the cover image could not be attached.', 'Image Not Uploaded');
-          setDrawerMode(null);
-          setCoverFile(null);
-          setCoverImagePreview(null);
-          refetch();
-          return;
-        }
-        if (coverFile && articleId) {
-          if (!(await uploadArticleCover(articleId, coverFile, payload))) return;
-        }
+        await createArticle(payload).unwrap();
       } else if (drawerMode === 'edit' && selectedArticle) {
-        if (coverFile) {
-          if (!(await uploadArticleCover(selectedArticle.id, coverFile, payload))) return;
-        } else {
-          await updateArticle({ id: selectedArticle.id, body: payload }).unwrap();
-        }
+        await updateArticle({ id: selectedArticle.id, body: payload }).unwrap();
       }
       toast.success(`Article "${form.title}" saved successfully.`, 'Article Saved');
       setDrawerMode(null);
-      setCoverFile(null);
-      setCoverImagePreview(null);
       refetch();
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'An error occurred while saving article.'), 'Save Failed');
       refetch();
     }
   };
-
-  async function uploadArticleCover(
-    articleId: string,
-    file: File,
-    payload: CreateLearnArticleRequest,
-  ): Promise<boolean> {
-    try {
-      const uploaded = await uploadAdminFile({ file, articleId }).unwrap();
-      const mediaUrl = uploaded.data?.url;
-      if (!mediaUrl) {
-        throw new Error('The upload API response did not include data.url.');
-      }
-      await updateArticle({
-        id: articleId,
-        body: { ...payload, mediaType: 'Image', mediaUrl },
-      }).unwrap();
-      return true;
-    } catch (error) {
-      let reason = 'The upload request failed.';
-      if (error instanceof Error) {
-        reason = error.message;
-      } else if (error && typeof error === 'object' && 'data' in error) {
-        const data = error.data;
-        if (data && typeof data === 'object' && 'statusMessage' in data && typeof data.statusMessage === 'string') {
-          reason = data.statusMessage;
-        }
-      }
-      toast.error(`The article was saved, but the cover image was not attached. ${reason}`, 'Image Upload Failed');
-      setDrawerMode(null);
-      setCoverFile(null);
-      setCoverImagePreview(null);
-      refetch();
-      return false;
-    }
-  }
 
   const handleToggleActive = async (article: LearnArticle) => {
     try {
@@ -514,7 +429,7 @@ function ArticlesManagementContent() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
@@ -536,9 +451,6 @@ function ArticlesManagementContent() {
                       Read Time
                     </th>
                     <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Media
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       Status
                     </th>
                     <th className="px-3 py-2 w-24 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
@@ -551,7 +463,7 @@ function ArticlesManagementContent() {
                     <TableSkeletonRows rows={7} columns={ARTICLE_SKELETON_COLS} />
                   ) : filteredArticles.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="p-8 text-center">
+                      <td colSpan={8} className="p-8 text-center">
                         <FileText className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">No articles found</h4>
                         <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
@@ -619,8 +531,6 @@ function ArticlesManagementContent() {
         open={Boolean(drawerMode)}
         onClose={() => {
           setDrawerMode(null);
-          setCoverFile(null);
-          setCoverImagePreview(null);
         }}
         size={560}
         destroyOnClose
@@ -714,7 +624,7 @@ function ArticlesManagementContent() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
                   Target Level
@@ -745,88 +655,6 @@ function ArticlesManagementContent() {
                   className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                  Display Order
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={form.displayOrder}
-                  onChange={(e) =>
-                    setForm({ ...form, displayOrder: parseInt(e.target.value) || 1 })
-                  }
-                  className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Upload Box (Replaces Media Type and URL) */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Article Cover Image
-                </label>
-                <span className="text-[11px] text-gray-400">Optional</span>
-              </div>
-              {coverImagePreview ? (
-                <div className="relative w-full h-44 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 group">
-                  <img
-                    src={coverImagePreview}
-                    alt="Article Cover Preview"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <label className="px-3 py-1.5 rounded-md bg-white/95 hover:bg-white text-gray-800 text-xs font-medium cursor-pointer transition shadow-xs flex items-center gap-1.5">
-                      <Upload size={13} />
-                      <span>Change Image</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          handleCoverFileSelect(e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCoverImagePreview(null);
-                        setCoverFile(null);
-                        setForm((prev) => ({ ...prev, mediaType: 'None', mediaUrl: '' }));
-                      }}
-                      className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition shadow-xs cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Trash2 size={13} />
-                      <span>Remove</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-gray-200 dark:border-gray-700 hover:border-[#961A1C] dark:hover:border-[#961A1C] rounded-lg bg-gray-50/50 dark:bg-gray-800/40 hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer p-4 text-center group">
-                  <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/40 flex items-center justify-center text-[#961A1C] mb-2 group-hover:scale-105 transition-transform">
-                    <Upload size={18} />
-                  </div>
-                  <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
-                    <span className="text-[#961A1C] font-semibold">Click to upload</span> or drag and drop
-                  </p>
-                  <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
-                    SVG, PNG, JPG, or WEBP (Max 5MB)
-                  </p>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      handleCoverFileSelect(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              )}
             </div>
 
             <div className="p-3 rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40">
@@ -850,10 +678,10 @@ function ArticlesManagementContent() {
           <div className="sticky bottom-0 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 pt-3">
             <button
               type="submit"
-              disabled={isCreating || isUpdating || isUploading}
+              disabled={isCreating || isUpdating}
               className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {isCreating || isUpdating || isUploading ? (
+              {isCreating || isUpdating ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <Check size={14} />
@@ -1012,21 +840,6 @@ function ArticleRow({
         </span>
       </td>
 
-      {/* Media */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        {art.mediaType === 'Image' ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-purple-700 dark:text-purple-400 font-medium">
-            <ImageIcon size={12} /> Image
-          </span>
-        ) : art.mediaType === 'Video' ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-red-600 dark:text-red-400 font-medium">
-            <VideoIcon size={12} /> Video
-          </span>
-        ) : (
-          <span className="text-[11px] text-gray-400">None</span>
-        )}
-      </td>
-
       {/* Status */}
       <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
         <span
@@ -1166,8 +979,8 @@ function ArticleDetailsDrawer({
       {isFetching && !article ? (
         <div className="flex flex-col items-center justify-center py-24 gap-3">
           <Loader2 size={32} className="animate-spin text-[#961A1C]" />
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 font-mono">
-            Calling GET /api/admin/learn/articles/{articleId?.slice(0, 8)}...
+          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+            Loading article details…
           </p>
         </div>
       ) : isError && !article ? (
@@ -1222,14 +1035,12 @@ function ArticleDetailsDrawer({
               </p>
             )}
 
-            {/* 4. How long it takes to read · Display Order */}
+            {/* 4. How long it takes to read */}
             <div className="flex items-center gap-2 text-xs font-mono text-gray-500 dark:text-gray-400">
               <span className="inline-flex items-center gap-1">
                 <Clock size={13} className="text-gray-400" />
                 {article.readMinutes} min read
               </span>
-              <span className="text-gray-300 dark:text-gray-600 font-bold">·</span>
-              <span>Display Order #{article.displayOrder}</span>
             </div>
 
             {/* 5. Level */}
@@ -1247,19 +1058,6 @@ function ArticleDetailsDrawer({
                 {article.level}
               </span>
             </div>
-
-            {/* (No slug - removed as requested) */}
-
-            {/* Media Preview (If Any) */}
-            {article.mediaUrl && (
-              <div className="relative rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 max-h-56 bg-gray-100 dark:bg-gray-850">
-                <img
-                  src={article.mediaUrl}
-                  alt={article.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            )}
 
             {/* 6. Full Article Content */}
             <div className="space-y-1.5 pt-1 border-t border-gray-100 dark:border-gray-800">

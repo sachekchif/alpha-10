@@ -187,7 +187,7 @@ export default function VirtualAccountsPage() {
         ) : (
           <>
             <div className="admin-table-wrap">
-              <table className="admin-table">
+              <table className="platform-table admin-table">
                 <thead>
                   <tr>
                     <th>Account number</th>

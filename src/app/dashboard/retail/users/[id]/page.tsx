@@ -451,7 +451,7 @@ export default function RetailUserDetailPage() {
             Ledger Transactions ({transactions.length})
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="platform-table w-full text-left text-xs">
               <thead className="bg-gray-50 dark:bg-gray-900/50 text-gray-500">
                 <tr>
                   <th className="p-3 font-medium">Type</th>

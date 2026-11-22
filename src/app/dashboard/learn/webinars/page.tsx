@@ -78,7 +78,6 @@ const WEBINAR_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'avatar', width: 'w-24' },
   { type: 'text', width: 'w-60' },
   { type: 'badge', align: 'center', width: 'w-16' },
-  { type: 'number', align: 'center', width: 'w-10' },
   { type: 'badge', align: 'center', width: 'w-14' },
   { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
 ];
@@ -151,6 +150,7 @@ function WebinarsManagementContent() {
 
   // Handlers
   const handleOpenCreate = () => {
+    const maxOrder = webinars.reduce((max, w) => Math.max(max, w.displayOrder ?? 0), 0);
     setSelectedWebinar(null);
     setVideoFile(null);
     setForm({
@@ -158,7 +158,7 @@ function WebinarsManagementContent() {
       title: '',
       durationMinutes: 45,
       videoUrl: '',
-      displayOrder: (webinars.length || 0) + 1,
+      displayOrder: maxOrder + 1,
       isActive: true,
     });
     setFormErrors({});
@@ -448,7 +448,7 @@ function WebinarsManagementContent() {
           ) : (
             /* ── Table View ─────────────────────────────────────────────────── */
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
@@ -464,9 +464,6 @@ function WebinarsManagementContent() {
                       Duration
                     </th>
                     <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Display Order
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       Status
                     </th>
                     <th className="px-3 py-2 w-28 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
@@ -479,7 +476,7 @@ function WebinarsManagementContent() {
                     <TableSkeletonRows rows={7} columns={WEBINAR_SKELETON_COLS} />
                   ) : filteredWebinars.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center">
+                      <td colSpan={6} className="p-8 text-center">
                         <Video className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
                           No webinars found
@@ -603,36 +600,19 @@ function WebinarsManagementContent() {
               {formErrors.code && <p className="text-xs text-red-500 mt-1">{formErrors.code}</p>}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                  Duration (Minutes)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={form.durationMinutes}
-                  onChange={(e) =>
-                    setForm({ ...form, durationMinutes: parseInt(e.target.value) || 45 })
-                  }
-                  className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                  Display Order
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={form.displayOrder}
-                  onChange={(e) =>
-                    setForm({ ...form, displayOrder: parseInt(e.target.value) || 1 })
-                  }
-                  className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                Duration (Minutes)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={form.durationMinutes}
+                onChange={(e) =>
+                  setForm({ ...form, durationMinutes: parseInt(e.target.value) || 45 })
+                }
+                className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
+              />
             </div>
 
             <div>
@@ -901,11 +881,6 @@ function WebinarRow({
         </span>
       </td>
 
-      {/* Display Order */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">
-        {webinar.displayOrder ?? 1}
-      </td>
-
       {/* Status */}
       <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
         <span
@@ -1055,9 +1030,6 @@ function WebinarCard({
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <span className="font-mono text-[10px] font-semibold text-gray-500 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700">
               {webinar.code}
-            </span>
-            <span className="font-mono text-[11px] text-gray-400">
-              Order #{webinar.displayOrder ?? 1}
             </span>
           </div>
 
@@ -1227,9 +1199,6 @@ function WebinarDetailsDrawer({
                 <span className="font-mono text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
                   Slug: {webinar.code}
                 </span>
-                <span className="font-mono text-xs text-gray-500 bg-gray-100 dark:bg-gray-800 px-2.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-                  Display Order #{webinar.displayOrder ?? 1}
-                </span>
               </div>
             </div>
 
@@ -1237,7 +1206,7 @@ function WebinarDetailsDrawer({
             {webinar.videoUrl && (
               <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-850/60 border border-gray-200 dark:border-gray-800 space-y-2">
                 <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider font-mono">
-                  Stream Endpoint
+                  Video Link
                 </span>
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs">
                   <span className="font-mono text-gray-800 dark:text-gray-200 truncate flex-1">

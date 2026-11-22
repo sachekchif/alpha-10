@@ -178,6 +178,7 @@ export default function DashboardLayout({
                     { label: "Customer Support", href: "/dashboard/support" },
                     { label: "Education", href: "/dashboard/retail/education" },
                     { label: "Portfolio Settings", href: "/dashboard/retail/portfolio" },
+                    { label: "Stock Catalog", href: "/dashboard/retail/stock-catalog" },
                     { label: "Settings", href: "/dashboard/retail/settings" },
                     /*
                      * MVP: keep unavailable route entries in source, but exclude them from navigation.
@@ -312,7 +313,16 @@ export default function DashboardLayout({
 
                 {isExpanded ? <hr className="border-gray-800 my-2 mx-2" /> : <div className="h-px bg-gray-800 my-2 mx-2"></div>}
 
-                <NavItem href="/dashboard/admins" icon={<Users size={18} />} label="Admin Management" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
+                <NavItem
+                  icon={<Users size={18} />}
+                  label="Admin Management"
+                  isOpen={isExpanded}
+                  onNavigate={closeMobileSidebar}
+                  subItems={[
+                    { label: "Admin Users", href: "/dashboard/admins" },
+                    { label: "Roles & Permissions", href: "/dashboard/permissions" },
+                  ]}
+                />
                 <NavItem href="/dashboard/support" icon={<Headphones size={18} />} label="Customer Support" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
                 <NavItem href="/dashboard/activity-logs" icon={<History size={18} />} label="Activity Logs" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
 

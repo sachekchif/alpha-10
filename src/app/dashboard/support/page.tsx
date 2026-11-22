@@ -180,10 +180,20 @@ function SupportContent() {
     }
     try {
       if (editingCategory) {
-        await updateCategory({ id: editingCategory.id, body: categoryForm }).unwrap();
+        await updateCategory({
+          id: editingCategory.id,
+          body: {
+            ...categoryForm,
+            displayOrder: editingCategory.displayOrder ?? 1,
+          },
+        }).unwrap();
         toast.success(`Category "${categoryForm.title}" updated.`, 'Category Updated');
       } else {
-        await createCategory(categoryForm).unwrap();
+        const maxOrder = categoriesList.reduce((max, c) => Math.max(max, c.displayOrder ?? 0), 0);
+        await createCategory({
+          ...categoryForm,
+          displayOrder: maxOrder + 1,
+        }).unwrap();
         toast.success(`Category "${categoryForm.title}" created.`, 'Category Created');
       }
       setIsCategoryModalOpen(false);
@@ -439,7 +449,7 @@ function SupportContent() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="platform-table w-full text-left text-xs border-collapse">
                     <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                       <tr>
                         <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">

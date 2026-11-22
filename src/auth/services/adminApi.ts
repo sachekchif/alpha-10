@@ -208,6 +208,8 @@ export interface AuditTrailFilter {
   pageSize?: number;
 }
 
+export type AdminRole = 'SuperAdmin' | 'Approver' | 'Initiator' | 'Audit' | 'Control' | 'Operations';
+
 // ─── Investment Education ────────────────────────────────────────────────────
 export interface InvestmentEducation {
   id: string;
@@ -271,6 +273,7 @@ export interface CreateMutualFundRequest {
 }
 
 export interface AllocationItem {
+  id?: string;
   assetName: string;
   minPercent: number;
   maxPercent: number;
@@ -279,6 +282,7 @@ export interface AllocationItem {
 }
 
 export interface HoldingItem {
+  id?: string;
   holdingName: string;
   minPercent: number;
   maxPercent: number;
@@ -326,11 +330,49 @@ export interface CreatePortfolioDurationRequest {
   displayOrder?: number;
 }
 
-export interface RetailGLMapping {
-  mutualFundsGL: string | null;
-  fixedDepositGL: string | null;
-  bondsGL: string | null;
-  stocksGL: string | null;
+export type CashInflowProductGroup = 'mutual_funds' | 'fixed_returns' | 'bonds' | 'stocks';
+
+export interface UpsertCashInflowGlRequest {
+  productGroup: CashInflowProductGroup;
+  productId: string;
+  productDescription: string;
+  accountId: string;
+  planId: string;
+  accountDescription: string;
+  currency: string;
+  isActive: boolean;
+  allowInvestment: boolean;
+}
+
+export interface CashInflowGlMapping extends UpsertCashInflowGlRequest {
+  id: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BulkUpdateCashInflowGlsRequest {
+  items: UpsertCashInflowGlRequest[];
+}
+
+export interface FundingAccountGl {
+  id: string;
+  code: string;
+  accountId: string;
+  description: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpsertFundingAccountGlRequest {
+  code: string;
+  accountId: string;
+  description: string;
+  isActive: boolean;
+}
+
+export interface UpdateMinimumInvestmentRequest {
+  minimumInvestmentAmount: number;
 }
 
 export interface SystemDateResponse {
@@ -374,7 +416,7 @@ export interface LearnArticle {
   summary: string;
   body: string;
   keyTakeaway: string;
-  level: 'Beginner' | 'Intermediate';
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
   readMinutes: number;
   mediaType: 'None' | 'Image' | 'Video';
   mediaUrl?: string;
@@ -392,7 +434,7 @@ export interface CreateLearnArticleRequest {
   summary: string;
   body: string;
   keyTakeaway: string;
-  level: 'Beginner' | 'Intermediate';
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
   readMinutes: number;
   mediaType: 'None' | 'Image' | 'Video';
   mediaUrl?: string;
@@ -572,11 +614,81 @@ export interface UpsertSupportCategoryRequest {
   isActive?: boolean;
 }
 
-export interface UpsertCashInflowGlRequest {
-  productId: string;
-  glAccount: string;
-  group?: 'mutual_funds' | 'fixed_returns' | 'bonds' | 'stocks';
+// ─── Stock Catalog ───────────────────────────────────────────────────────────
+// Backend naming: Group (market, e.g. NGX / US) → Kind (category, e.g. Equities) → Item (stock).
+export interface StockKind {
+  id: string;
+  groupId: string;
+  code: string;
+  name: string;
+  imageUrl?: string;
+  sortOrder: number;
+  isActive: boolean;
 }
+
+export interface StockGroup {
+  id: string;
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  kinds: StockKind[];
+}
+
+export interface StockCatalogItem {
+  id: string;
+  kindId: string;
+  stockCode: string;
+  displayName: string;
+  imageUrl?: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface StockImage {
+  stockCode: string;
+  imageUrl: string;
+}
+
+export interface UpsertStockGroupRequest {
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface UpsertStockKindRequest {
+  groupId: string;
+  code: string;
+  name: string;
+  imageBase64?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface UpsertCatalogItemRequest {
+  kindId: string;
+  stockCode: string;
+  displayName: string;
+  imageBase64?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface UpsertStockImageRequest {
+  stockCode: string;
+  imageBase64: string;
+  mimeType?: string;
+}
+
+// ─── Roles & Permissions ─────────────────────────────────────────────────────
+export interface RolePermission {
+  role: string;
+  action: string;
+  allowed: boolean;
+}
+
+export type UpdateRolePermissionItem = RolePermission;
 
 // ─── createApi ───────────────────────────────────────────────────────────────
 export const adminApi = createApi({
@@ -618,6 +730,12 @@ export const adminApi = createApi({
     'SupportCase',
     'SupportCategories',
     'SupportMacros',
+    'FundingAccountGLs',
+    'MinimumInvestment',
+    'StockGroups',
+    'StockItems',
+    'StockImages',
+    'Permissions',
   ],
   endpoints: (builder) => ({
     // ── General dashboard and ledger ────────────────────────────────────────
@@ -727,7 +845,6 @@ export const adminApi = createApi({
       query: ({ module, action, referenceId, performedById, pageNumber = 1, pageSize = 20 } = {}) => {
         const params = new URLSearchParams({
           page: String(pageNumber),
-          pageNumber: String(pageNumber),
           pageSize: String(pageSize),
         });
         if (module) params.append('module', module);
@@ -740,12 +857,8 @@ export const adminApi = createApi({
     }),
 
     // ── Investment Education ─────────────────────────────────────────────────
-    getInvestmentEducations: builder.query<ApiResponse<{ items?: InvestmentEducation[]; data?: InvestmentEducation[]; totalCount?: number } | InvestmentEducation[]>, { pageNumber?: number; pageSize?: number } | void>({
-      query: (params) => {
-        if (!params) return '/admin/investment-education';
-        const { pageNumber = 1, pageSize = 20 } = params;
-        return `/admin/investment-education?pageNumber=${pageNumber}&pageSize=${pageSize}`;
-      },
+    getInvestmentEducations: builder.query<ApiResponse<{ items?: InvestmentEducation[]; data?: InvestmentEducation[]; totalCount?: number } | InvestmentEducation[]>, void>({
+      query: () => '/admin/investment-education',
       providesTags: ['InvestmentEducation'],
     }),
 
@@ -784,9 +897,8 @@ export const adminApi = createApi({
     }),
 
     // ── Mutual Fund Contents ─────────────────────────────────────────────────
-    getMutualFundContents: builder.query<ApiResponse<{ items?: MutualFundContent[]; data?: MutualFundContent[]; totalCount?: number }>, { pageNumber?: number; pageSize?: number }>({
-      query: ({ pageNumber = 1, pageSize = 20 } = {}) =>
-        `/admin/mutual-fund-contents?pageNumber=${pageNumber}&pageSize=${pageSize}`,
+    getMutualFundContents: builder.query<ApiResponse<{ items?: MutualFundContent[]; data?: MutualFundContent[]; totalCount?: number } | MutualFundContent[]>, void>({
+      query: () => '/admin/mutual-fund-contents',
       providesTags: ['MutualFundContents'],
     }),
 
@@ -840,6 +952,153 @@ export const adminApi = createApi({
         body: { items },
       }),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    // Single-row allocation / holding operations
+    addMutualFundAllocation: builder.mutation<ApiResponse<unknown>, { id: string; body: AllocationItem }>({
+      query: ({ id, body }) => ({
+        url: `/admin/mutual-fund-contents/${id}/allocations`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    updateMutualFundAllocation: builder.mutation<
+      ApiResponse<unknown>,
+      { id: string; allocationId: string; body: AllocationItem }
+    >({
+      query: ({ id, allocationId, body }) => ({
+        url: `/admin/mutual-fund-contents/${id}/allocations/${allocationId}`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    deleteMutualFundAllocation: builder.mutation<ApiResponse<unknown>, { id: string; allocationId: string }>({
+      query: ({ id, allocationId }) => ({
+        url: `/admin/mutual-fund-contents/${id}/allocations/${allocationId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    addMutualFundHolding: builder.mutation<ApiResponse<unknown>, { id: string; body: HoldingItem }>({
+      query: ({ id, body }) => ({
+        url: `/admin/mutual-fund-contents/${id}/holdings`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    updateMutualFundHolding: builder.mutation<
+      ApiResponse<unknown>,
+      { id: string; holdingId: string; body: HoldingItem }
+    >({
+      query: ({ id, holdingId, body }) => ({
+        url: `/admin/mutual-fund-contents/${id}/holdings/${holdingId}`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    deleteMutualFundHolding: builder.mutation<ApiResponse<unknown>, { id: string; holdingId: string }>({
+      query: ({ id, holdingId }) => ({
+        url: `/admin/mutual-fund-contents/${id}/holdings/${holdingId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'MutualFundContent', id }],
+    }),
+
+    // ── Stock Catalog ────────────────────────────────────────────────────────
+    getStockGroups: builder.query<ApiResponse<unknown>, void>({
+      query: () => '/admin/stock-catalog/groups',
+      providesTags: ['StockGroups'],
+    }),
+
+    createStockGroup: builder.mutation<ApiResponse<unknown>, UpsertStockGroupRequest>({
+      query: (body) => ({ url: '/admin/stock-catalog/groups', method: 'POST', body }),
+      invalidatesTags: ['StockGroups'],
+    }),
+
+    updateStockGroup: builder.mutation<ApiResponse<unknown>, { id: string; body: UpsertStockGroupRequest }>({
+      query: ({ id, body }) => ({ url: `/admin/stock-catalog/groups/${id}`, method: 'PUT', body }),
+      invalidatesTags: ['StockGroups'],
+    }),
+
+    deleteStockGroup: builder.mutation<ApiResponse<unknown>, string>({
+      query: (id) => ({ url: `/admin/stock-catalog/groups/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['StockGroups', 'StockItems'],
+    }),
+
+    createStockKind: builder.mutation<ApiResponse<unknown>, UpsertStockKindRequest>({
+      query: (body) => ({ url: '/admin/stock-catalog/kinds', method: 'POST', body }),
+      invalidatesTags: ['StockGroups'],
+    }),
+
+    updateStockKind: builder.mutation<ApiResponse<unknown>, { id: string; body: UpsertStockKindRequest }>({
+      query: ({ id, body }) => ({ url: `/admin/stock-catalog/kinds/${id}`, method: 'PUT', body }),
+      invalidatesTags: ['StockGroups', 'StockItems'],
+    }),
+
+    deleteStockKind: builder.mutation<ApiResponse<unknown>, string>({
+      query: (id) => ({ url: `/admin/stock-catalog/kinds/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['StockGroups', 'StockItems'],
+    }),
+
+    getStockItems: builder.query<ApiResponse<unknown>, string | void>({
+      query: (kindId) =>
+        kindId
+          ? `/admin/stock-catalog/items?kindId=${encodeURIComponent(kindId)}`
+          : '/admin/stock-catalog/items',
+      providesTags: ['StockItems'],
+    }),
+
+    createStockItem: builder.mutation<ApiResponse<unknown>, UpsertCatalogItemRequest>({
+      query: (body) => ({ url: '/admin/stock-catalog/items', method: 'POST', body }),
+      invalidatesTags: ['StockItems', 'StockImages'],
+    }),
+
+    updateStockItem: builder.mutation<ApiResponse<unknown>, { id: string; body: UpsertCatalogItemRequest }>({
+      query: ({ id, body }) => ({ url: `/admin/stock-catalog/items/${id}`, method: 'PUT', body }),
+      invalidatesTags: ['StockItems', 'StockImages'],
+    }),
+
+    deleteStockItem: builder.mutation<ApiResponse<unknown>, string>({
+      query: (id) => ({ url: `/admin/stock-catalog/items/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['StockItems'],
+    }),
+
+    getStockImages: builder.query<ApiResponse<unknown>, void>({
+      query: () => '/admin/stock-catalog/images',
+      providesTags: ['StockImages'],
+    }),
+
+    upsertStockImage: builder.mutation<ApiResponse<unknown>, UpsertStockImageRequest>({
+      query: (body) => ({ url: '/admin/stock-catalog/images', method: 'POST', body }),
+      invalidatesTags: ['StockImages', 'StockItems'],
+    }),
+
+    deleteStockImage: builder.mutation<ApiResponse<unknown>, string>({
+      query: (stockCode) => ({
+        url: `/admin/stock-catalog/images/${encodeURIComponent(stockCode)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['StockImages', 'StockItems'],
+    }),
+
+    // ── Roles & Permissions ──────────────────────────────────────────────────
+    getPermissions: builder.query<ApiResponse<unknown>, void>({
+      query: () => '/admin/permissions',
+      providesTags: ['Permissions'],
+    }),
+
+    updatePermissions: builder.mutation<ApiResponse<unknown>, UpdateRolePermissionItem[]>({
+      query: (body) => ({ url: '/admin/permissions', method: 'PUT', body }),
+      invalidatesTags: ['Permissions'],
     }),
 
     // ── Portfolio Categories ─────────────────────────────────────────────────
@@ -907,18 +1166,46 @@ export const adminApi = createApi({
     }),
 
     // ── Retail Settings (GL Mapping & CORE System Date) ─────────────────────
-    getRetailGLs: builder.query<ApiResponse<RetailGLMapping>, void>({
+    getRetailGLs: builder.query<ApiResponse<CashInflowGlMapping[]>, void>({
       query: () => '/admin/settings/Fetch-GLs',
       providesTags: ['RetailSettings'],
     }),
 
-    updateRetailGLs: builder.mutation<ApiResponse<RetailGLMapping>, RetailGLMapping>({
+    updateRetailGLs: builder.mutation<ApiResponse<CashInflowGlMapping[]>, BulkUpdateCashInflowGlsRequest>({
       query: (body) => ({
         url: '/admin/settings/UpdateGls',
         method: 'PUT',
         body,
       }),
       invalidatesTags: ['RetailSettings'],
+    }),
+
+    getFundingAccountGLs: builder.query<ApiResponse<FundingAccountGl[]>, void>({
+      query: () => '/admin/settings/Fetch-Funding-GLs',
+      providesTags: ['FundingAccountGLs'],
+    }),
+
+    updateFundingAccountGL: builder.mutation<ApiResponse<FundingAccountGl>, UpsertFundingAccountGlRequest>({
+      query: (body) => ({
+        url: '/admin/settings/UpdateFundingGl',
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['FundingAccountGLs'],
+    }),
+
+    getMinimumInvestment: builder.query<ApiResponse<unknown>, void>({
+      query: () => '/admin/settings/Fetch-Minimum-Investment',
+      providesTags: ['MinimumInvestment'],
+    }),
+
+    updateMinimumInvestment: builder.mutation<ApiResponse<unknown>, UpdateMinimumInvestmentRequest>({
+      query: (body) => ({
+        url: '/admin/settings/UpdateMinimumInvestment',
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['MinimumInvestment'],
     }),
 
     getSystemDate: builder.query<ApiResponse<SystemDateResponse>, void>({
@@ -1248,6 +1535,30 @@ export const {
   useDeleteMutualFundContentMutation,
   useUpdateMutualFundAllocationsMutation,
   useUpdateMutualFundHoldingsMutation,
+  useAddMutualFundAllocationMutation,
+  useUpdateMutualFundAllocationMutation,
+  useDeleteMutualFundAllocationMutation,
+  useAddMutualFundHoldingMutation,
+  useUpdateMutualFundHoldingMutation,
+  useDeleteMutualFundHoldingMutation,
+  // Stock Catalog
+  useGetStockGroupsQuery,
+  useCreateStockGroupMutation,
+  useUpdateStockGroupMutation,
+  useDeleteStockGroupMutation,
+  useCreateStockKindMutation,
+  useUpdateStockKindMutation,
+  useDeleteStockKindMutation,
+  useGetStockItemsQuery,
+  useCreateStockItemMutation,
+  useUpdateStockItemMutation,
+  useDeleteStockItemMutation,
+  useGetStockImagesQuery,
+  useUpsertStockImageMutation,
+  useDeleteStockImageMutation,
+  // Roles & Permissions
+  useGetPermissionsQuery,
+  useUpdatePermissionsMutation,
   // Portfolio Categories
   useGetPortfolioCategoriesQuery,
   useCreatePortfolioCategoryMutation,
@@ -1261,6 +1572,10 @@ export const {
   // Retail Settings
   useGetRetailGLsQuery,
   useUpdateRetailGLsMutation,
+  useGetFundingAccountGLsQuery,
+  useUpdateFundingAccountGLMutation,
+  useGetMinimumInvestmentQuery,
+  useUpdateMinimumInvestmentMutation,
   useGetSystemDateQuery,
   useUpdateSystemDateMutation,
   useUpdateGlMutation,

@@ -55,7 +55,6 @@ const QUIZ_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'text', width: 'w-72' },
   { type: 'text', width: 'w-48' },
   { type: 'number', align: 'center', width: 'w-10' },
-  { type: 'number', align: 'center', width: 'w-10' },
   { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
 ];
 
@@ -115,9 +114,10 @@ function QuizManagementContent() {
 
   // Form Handlers
   const handleOpenCreate = () => {
+    const maxOrder = questions.reduce((max, q) => Math.max(max, q.displayOrder ?? 0), 0);
     setSelectedQuestion(null);
     setPrompt('');
-    setDisplayOrder((questions.length || 0) + 1);
+    setDisplayOrder(maxOrder + 1);
     setOptions(defaultOptions());
     setFormErrors({});
     setDrawerMode('create');
@@ -360,7 +360,7 @@ function QuizManagementContent() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
@@ -375,9 +375,6 @@ function QuizManagementContent() {
                     <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       Total Choices
                     </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Order
-                    </th>
                     <th className="px-3 py-2 w-24 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
                       Actions
                     </th>
@@ -388,7 +385,7 @@ function QuizManagementContent() {
                     <TableSkeletonRows rows={7} columns={QUIZ_SKELETON_COLS} />
                   ) : filteredQuestions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center">
+                      <td colSpan={5} className="p-8 text-center">
                         <HelpCircle className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
                           No quiz questions found
@@ -484,19 +481,6 @@ function QuizManagementContent() {
                 }`}
               />
               {formErrors.prompt && <p className="text-xs text-red-500 mt-1">{formErrors.prompt}</p>}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                Display Order
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={displayOrder}
-                onChange={(e) => setDisplayOrder(parseInt(e.target.value) || 1)}
-                className="w-32 px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
-              />
             </div>
 
             {/* Multiple Choice Options */}
@@ -696,11 +680,6 @@ function QuizRow({
         {question.options?.length ?? 0}
       </td>
 
-      {/* Display Order */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">
-        {question.displayOrder ?? 1}
-      </td>
-
       {/* Sticky Right Actions Column */}
       <td className="px-3 py-2 align-middle border-b border-gray-200 dark:border-gray-800 text-right whitespace-nowrap sticky right-0 bg-white dark:bg-gray-900 z-10 group-hover:bg-gray-50 dark:group-hover:bg-gray-850 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
         <div className="flex items-center justify-end gap-1.5">
@@ -779,9 +758,6 @@ function QuizDetailsDrawer({
           <div className="flex-1 overflow-y-auto space-y-4 pr-1 [scrollbar-width:none]">
             {/* Meta Tags */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-                Display Order: #{question.displayOrder ?? 1}
-              </span>
               <span className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                 {question.options?.length ?? 0} Answer Choices
               </span>

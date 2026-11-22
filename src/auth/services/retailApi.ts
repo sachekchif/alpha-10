@@ -472,16 +472,45 @@ export interface VirtualAccountTransfer {
 export interface Transfer {
   id?: string;
   userId?: string;
-  transactionRef?: string;
-  ubaReference?: string;
-  amount?: number;
-  senderName?: string;
-  beneficiaryAccountName?: string;
-  beneficiaryAccountNumber?: string;
-  beneficiaryBankCode?: string;
-  beneficiaryBankName?: string;
-  status?: VaTransactionStatus;
-  createdAt?: string;
+  customer?: {
+    id?: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    username?: string;
+  } | null;
+  transactionRef?: string | null;
+  ubaReference?: string | null;
+  sourceAccount?: string | null;
+  destinationAccount?: string | null;
+  destinationAccountName?: string | null;
+  destinationBankCode?: string | null;
+  transferAmount?: number | null;
+  amount?: number | null;
+  narration?: string | null;
+  senderName?: string | null;
+  beneficiaryAccountName?: string | null;
+  beneficiaryAccountNumber?: string | null;
+  beneficiaryBankCode?: string | null;
+  beneficiaryBankName?: string | null;
+  status?: string | null;
+  sessionId?: string | null;
+  responseCode?: string | null;
+  referenceNumber?: string | null;
+  paymentReference?: string | null;
+  responseMessage?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface TransferListData {
+  transfers?: Transfer[];
+  items?: Transfer[];
+  data?: Transfer[];
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
+  status?: string | null;
 }
 
 export interface TransferBeneficiary {
@@ -1145,7 +1174,7 @@ export const retailApi = createApi({
 
     // ── Transfers & Transfer Banks ──────────────────────────────────────────
     getTransfers: builder.query<
-      ApiResponse<{ items?: Transfer[]; data?: Transfer[]; totalCount?: number }>,
+      ApiResponse<TransferListData>,
       { page?: number; pageSize?: number; status?: string; search?: string; from?: string; to?: string }
     >({
       query: ({ page = 1, pageSize = 10, status, search, from, to } = {}) => {
@@ -1159,7 +1188,7 @@ export const retailApi = createApi({
       providesTags: ['Transfers'],
     }),
 
-    getPendingTransfers: builder.query<ApiResponse<{ items?: Transfer[]; totalCount?: number }>, { page?: number; pageSize?: number }>({
+    getPendingTransfers: builder.query<ApiResponse<TransferListData>, { page?: number; pageSize?: number }>({
       query: ({ page = 1, pageSize = 10 } = {}) => `/retail/transfers/pending?page=${page}&pageSize=${pageSize}`,
       providesTags: ['PendingTransfers'],
     }),
@@ -1204,7 +1233,7 @@ export const retailApi = createApi({
       query: (transactionRef) => `/retail/transfers/ref/${encodeURIComponent(transactionRef)}`,
     }),
 
-    getTransfersByUserId: builder.query<ApiResponse<{ items?: Transfer[]; totalCount?: number }>, { userId: string; page?: number; pageSize?: number; status?: string }>({
+    getTransfersByUserId: builder.query<ApiResponse<TransferListData>, { userId: string; page?: number; pageSize?: number; status?: string }>({
       query: ({ userId, page = 1, pageSize = 10, status }) => {
         const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
         if (status && status !== 'All') params.append('status', status);

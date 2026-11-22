@@ -8,7 +8,7 @@ import {
   RefreshCw, Pencil, Trash2, Check, BarChart2,
   TrendingUp, Eye, Shield, Zap, DollarSign, ToggleLeft, ToggleRight,
   GraduationCap, Target, MoreVertical,
-  Play, Upload, Wifi, Copy,
+  Wifi, Copy,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -120,13 +120,12 @@ function InvestmentEducationContent() {
   const [form, setForm] = useState<ReturnType<typeof emptyForm>>(emptyForm());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [steps, setSteps] = useState<string[]>([]);
-  const [coverImage, setCoverImage] = useState<string | null>(null);
 
   // Delete
   const [deleteTarget, setDeleteTarget] = useState<InvestmentEducation | null>(null);
 
   // RTK Query
-  const { data, isFetching, isError, error, refetch } = useGetInvestmentEducationsQuery({ pageNumber, pageSize: PAGE_SIZE });
+  const { data, isFetching, isError, error, refetch } = useGetInvestmentEducationsQuery();
   const [createItem, { isLoading: isCreating }] = useCreateInvestmentEducationMutation();
   const [updateItem, { isLoading: isUpdating }] = useUpdateInvestmentEducationMutation();
   const [deleteItem, { isLoading: isDeleting }] = useDeleteInvestmentEducationMutation();
@@ -140,9 +139,6 @@ function InvestmentEducationContent() {
       : Array.isArray((rawData as any)?.data)
         ? (rawData as any).data
         : [];
-  const totalCount = (rawData as any)?.totalCount ?? items.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
   // Client-side filter (remove once server-side search/filter is available)
   const filtered = useMemo(() => {
     return items.filter((i) => {
@@ -162,6 +158,13 @@ function InvestmentEducationContent() {
       return matchSearch && matchType && matchRisk && matchStatus;
     });
   }, [items, searchQuery, typeFilter, riskFilter, statusFilter]);
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const currentPage = Math.min(pageNumber, totalPages);
+  const pageItems = useMemo(
+    () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, currentPage],
+  );
 
   // ── form helpers ────────────────────────────────────────────────────────────
   function validateForm() {
@@ -186,7 +189,6 @@ function InvestmentEducationContent() {
       'Deposit funds into your preferred allocation.',
       'Track returns and reinvest earnings seamlessly.',
     ]);
-    setCoverImage(null);
     setFormErrors({});
     setSelectedItem(null);
     setDrawerMode('create');
@@ -213,7 +215,6 @@ function InvestmentEducationContent() {
       tags: 'Intermediate',
     });
     setSteps(parsedSteps.length > 0 ? parsedSteps : ['Choose a fund that matches your goals.']);
-    setCoverImage(null);
     setFormErrors({});
     setSelectedItem(item);
     setDrawerMode('edit');
@@ -401,12 +402,12 @@ function InvestmentEducationContent() {
               <div className="max-w-md">
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">
                   {(error as any)?.status === 401 || (error as any)?.data?.statusCode === 401
-                    ? 'Permission Denied (HTTP 401)'
+                    ? 'Permission denied'
                     : 'Failed to load investment overviews'}
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {(error as any)?.data?.statusMessage ||
-                    'You do not have permission to perform this action. The backend requires granting the SuperAdmin role access to /api/admin/investment-education.'}
+                    "You don't have permission to manage investment previews. Ask a Super Admin to grant access in Roles & Permissions."}
                 </p>
               </div>
               <button
@@ -418,7 +419,7 @@ function InvestmentEducationContent() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">#</th>
@@ -442,11 +443,11 @@ function InvestmentEducationContent() {
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((item, idx) => (
+                    pageItems.map((item, idx) => (
                       <EducationRow
                         key={item.id}
                         item={item}
-                        index={idx}
+                        index={(currentPage - 1) * PAGE_SIZE + idx}
                         onView={() => router.push(`/dashboard/retail/education/${item.id}`)}
                         onEdit={() => openEdit(item)}
                         onDelete={() => setDeleteTarget(item)}
@@ -464,22 +465,22 @@ function InvestmentEducationContent() {
         {!isFetching && !isError && filtered.length > 0 && (
           <div className="flex items-center justify-between px-3.5 py-2 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 mt-auto text-xs">
             <span className="text-gray-500 font-mono text-[11px]">
-              Showing {((pageNumber - 1) * PAGE_SIZE) + 1}–{Math.min(pageNumber * PAGE_SIZE, totalCount)} of {totalCount} records
+              Showing {((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)} of {totalCount} records
             </span>
             <div className="flex items-center gap-2">
-              <span className="text-gray-500 font-mono text-[11px]">Page {pageNumber} of {totalPages}</span>
+              <span className="text-gray-500 font-mono text-[11px]">Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                  disabled={pageNumber === 1}
+                  onClick={() => setPageNumber(Math.max(1, currentPage - 1))}
+                  disabled={currentPage === 1}
                   className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
                   title="Previous page"
                 >
                   <ChevronLeft size={14} />
                 </button>
                 <button
-                  onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                  disabled={pageNumber >= totalPages}
+                  onClick={() => setPageNumber(Math.min(totalPages, currentPage + 1))}
+                  disabled={currentPage >= totalPages}
                   className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
                   title="Next page"
                 >
@@ -514,48 +515,6 @@ function InvestmentEducationContent() {
         <form onSubmit={handleSubmit} className="flex flex-col h-full">
 
           <div className="flex-1 overflow-y-auto space-y-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            {/* Top Cover Image Uploading & Preview Area (App structure) */}
-            <div className="relative w-full h-48 bg-gray-900 rounded-2xl overflow-hidden border border-gray-800 flex flex-col items-center justify-center group">
-              {coverImage ? (
-                <>
-                  <img src={coverImage} alt="Cover Preview" className="w-full h-full object-cover opacity-85" />
-                  <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                    <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg transform group-hover:scale-110 transition">
-                      <Play size={20} className="ml-1 fill-white" />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCoverImage(null)}
-                    className="absolute top-3 right-3 p-1.5 rounded-full bg-black/60 text-white hover:bg-black transition"
-                  >
-                    <X size={14} />
-                  </button>
-                </>
-              ) : (
-                <label className="flex flex-col items-center justify-center cursor-pointer w-full h-full p-4 hover:bg-gray-800/60 transition text-gray-400">
-                  <div className="w-12 h-12 rounded-full bg-red-600/20 text-[#961A1C] flex items-center justify-center mb-2">
-                    <Play size={20} className="ml-1 fill-[#961A1C]" />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-200">
-                    <Upload size={14} /> Click or drop cover media thumbnail
-                  </div>
-                  <p className="text-[10px] text-gray-400 mt-1">App thumbnail preview placeholder (UI Only)</p>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setCoverImage(URL.createObjectURL(file));
-                      }
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-
             {/* Tag Badge Display & Dropdown */}
             <div className="flex items-center justify-between gap-3">
               <div className="inline-flex items-center px-3 py-1 rounded-md text-xs font-bold border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 bg-red-50/50 dark:bg-red-950/30">
@@ -900,7 +859,7 @@ function EducationRow({
     <tr className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group">
       {/* S/N */}
       <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-        #{item.displayOrder || index + 1}
+        #{index + 1}
       </td>
 
       {/* Module Code */}

@@ -297,33 +297,62 @@ textarea:focus-visible {
   overflow-x: auto;
 }
 
-.admin-table {
+.platform-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.admin-table thead {
-  background: var(--admin-surface-subtle);
-  color: var(--admin-muted);
+.platform-table thead {
+  background: rgb(243 244 246 / 75%);
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.025em;
+  text-transform: none;
 }
 
-.admin-table th {
-  padding: 11px 16px;
-  font-weight: 600;
+.platform-table th {
+  padding: 8px 12px;
+  border-right: 1px solid var(--admin-border);
+  border-bottom: 1px solid var(--admin-border);
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.admin-table td {
-  padding: 13px 16px;
-  border-top: 1px solid var(--admin-border);
-  color: var(--admin-text);
+.platform-table td {
+  padding: 8px 12px;
+  border-right: 1px solid var(--admin-border);
+  border-bottom: 1px solid var(--admin-border);
   vertical-align: middle;
 }
 
-.admin-table tbody tr:hover {
-  background: #fafafa;
+.platform-table th:last-child,
+.platform-table td:last-child {
+  border-right: 0;
+}
+
+.platform-table tbody tr:hover {
+  background: rgb(239 246 255 / 20%);
+}
+
+.dark .platform-table {
+  color: #d1d5db;
+}
+
+.dark .platform-table thead {
+  background: rgb(31 41 55 / 80%);
+  color: #9ca3af;
+}
+
+.dark .platform-table th,
+.dark .platform-table td {
+  border-color: #374151;
+}
+
+.dark .platform-table tbody tr:hover {
+  background: rgb(31 41 55 / 40%);
 }
 
 @keyframes shake {

@@ -53,7 +53,6 @@ const TOPICS_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'number', align: 'center', width: 'w-6' },
   { type: 'avatar', width: 'w-24' },
   { type: 'text', width: 'w-56' },
-  { type: 'number', align: 'center', width: 'w-10' },
   { type: 'badge', align: 'center', width: 'w-14' },
   { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
 ];
@@ -122,12 +121,13 @@ function TopicsManagementContent() {
 
   // Handlers
   const handleOpenCreate = () => {
+    const maxOrder = topics.reduce((max, t) => Math.max(max, t.displayOrder ?? 0), 0);
     setSelectedTopic(null);
     setForm({
       code: '',
       title: '',
       description: '',
-      displayOrder: (topics.length || 0) + 1,
+      displayOrder: maxOrder + 1,
       isActive: true,
     });
     setFormErrors({});
@@ -398,7 +398,7 @@ function TopicsManagementContent() {
           ) : (
             /* ── Table View ─────────────────────────────────────────────────── */
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
@@ -409,9 +409,6 @@ function TopicsManagementContent() {
                     </th>
                     <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">
                       Topic Title &amp; Description
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Display Order
                     </th>
                     <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       Status
@@ -426,7 +423,7 @@ function TopicsManagementContent() {
                     <TableSkeletonRows rows={7} columns={TOPICS_SKELETON_COLS} />
                   ) : filteredTopics.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center">
+                      <td colSpan={5} className="p-8 text-center">
                         <FolderTree className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">No topics found</h4>
                         <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
@@ -557,21 +554,6 @@ function TopicsManagementContent() {
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 placeholder="Short summary of what this topic covers..."
                 className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                Display Order
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: parseInt(e.target.value) || 1 })
-                }
-                className="w-32 px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
               />
             </div>
 
@@ -728,11 +710,6 @@ function TopicRow({
             {topic.description}
           </p>
         )}
-      </td>
-
-      {/* Display Order */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">
-        {topic.displayOrder ?? 1}
       </td>
 
       {/* Status */}
@@ -909,10 +886,7 @@ function TopicCard({
       </div>
 
       {/* Footer / Actions */}
-      <div className="pt-3 mt-3 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between text-xs">
-        <span className="font-mono text-[11px] text-gray-400">
-          Order: #{topic.displayOrder ?? 1}
-        </span>
+      <div className="pt-3 mt-3 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-end text-xs">
         <div className="flex items-center gap-1.5">
           <button
             onClick={onView}
@@ -989,9 +963,6 @@ function TopicDetailsDrawer({
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="font-mono text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
                   Slug: {topic.code}
-                </span>
-                <span className="font-mono text-xs text-gray-500 bg-gray-100 dark:bg-gray-800 px-2.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-                  Display Order #{topic.displayOrder ?? 1}
                 </span>
               </div>
             </div>

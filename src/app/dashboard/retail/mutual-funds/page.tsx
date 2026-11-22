@@ -33,11 +33,11 @@ const emptyForm = (): CreateMutualFundRequest => ({
   fundId: '',
   displayName: '',
   shortDescription: '',
-  riskLevel: 'Low Risk',
+  riskLevel: '',
   isRecommended: false,
-  durationLabel: '12 – 36 months',
+  durationLabel: '',
   expectedYieldLabel: '',
-  howYouEarnText: 'Yield is calculated daily and paid monthly into your investment wallet.',
+  howYouEarnText: '',
   isActive: true,
   displayOrder: 0,
 });
@@ -67,7 +67,7 @@ function MutualFundsContent() {
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MutualFundContent | null>(null);
 
-  const { data, isFetching, isError, refetch } = useGetMutualFundContentsQuery({ pageNumber, pageSize: PAGE_SIZE });
+  const { data, isFetching, isError, refetch } = useGetMutualFundContentsQuery();
   const [createFund, { isLoading: isCreating }] = useCreateMutualFundContentMutation();
   const [updateFund, { isLoading: isUpdating }] = useUpdateMutualFundContentMutation();
   const [deleteFund, { isLoading: isDeleting }] = useDeleteMutualFundContentMutation();
@@ -80,9 +80,6 @@ function MutualFundsContent() {
     : Array.isArray((rawData as any)?.data)
     ? (rawData as any).data
     : [];
-  const totalCount: number = (rawData as any)?.totalCount ?? items.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
   // Find maximum display order for dynamic auto-assignment
   const maxDisplayOrder = useMemo(() => {
     if (items.length === 0) return 0;
@@ -105,9 +102,17 @@ function MutualFundsContent() {
       return matchSearch && matchRisk && matchStatus;
     });
   }, [items, searchQuery, riskFilter, statusFilter]);
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const currentPage = Math.min(pageNumber, totalPages);
+  const pageItems = useMemo(
+    () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, currentPage],
+  );
 
   function validateForm() {
     const errors: Record<string, string> = {};
+    if (!form.fundId.trim()) errors.fundId = 'Fund ID is required';
     if (!form.displayName.trim()) errors.displayName = 'Display name is required';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -129,9 +134,9 @@ function MutualFundsContent() {
       fundId: item.fundId ?? '',
       displayName: item.displayName ?? '',
       shortDescription: item.shortDescription ?? '',
-      riskLevel: item.riskLevel ?? 'Low Risk',
+      riskLevel: item.riskLevel ?? '',
       isRecommended: item.isRecommended ?? false,
-      durationLabel: item.durationLabel ?? '12 – 36 months',
+      durationLabel: item.durationLabel ?? '',
       expectedYieldLabel: item.expectedYieldLabel ?? '',
       howYouEarnText: item.howYouEarnText ?? '',
       isActive: item.isActive ?? true,
@@ -147,10 +152,9 @@ function MutualFundsContent() {
     e.preventDefault();
     if (!validateForm()) return;
     try {
-      const autoFundId = form.fundId.trim() || `AMF-MF-${String(Date.now()).slice(-6)}`;
       const formattedPayload: CreateMutualFundRequest = {
         ...form,
-        fundId: autoFundId,
+        fundId: form.fundId.trim(),
         displayName: form.displayName.trim(),
         shortDescription: form.shortDescription?.trim() || '',
         durationLabel: form.durationLabel?.trim() || '',
@@ -178,7 +182,7 @@ function MutualFundsContent() {
         fundId: item.fundId ?? '',
         displayName: item.displayName ?? '',
         shortDescription: item.shortDescription ?? '',
-        riskLevel: item.riskLevel ?? 'Low Risk',
+        riskLevel: item.riskLevel ?? '',
         isRecommended: item.isRecommended ?? false,
         durationLabel: item.durationLabel ?? '',
         expectedYieldLabel: item.expectedYieldLabel ?? '',
@@ -270,7 +274,7 @@ function MutualFundsContent() {
 
             <select
               value={riskFilter}
-              onChange={(e) => setRiskFilter(e.target.value)}
+              onChange={(e) => { setRiskFilter(e.target.value); setPageNumber(1); }}
               className="text-xs border border-gray-200 dark:border-gray-700 rounded-xl px-2.5 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
             >
               {RISK_OPTIONS.map((r) => (
@@ -280,7 +284,7 @@ function MutualFundsContent() {
 
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setPageNumber(1); }}
               className="text-xs border border-gray-200 dark:border-gray-700 rounded-xl px-2.5 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
             >
               <option value="All">All Statuses</option>
@@ -321,7 +325,7 @@ function MutualFundsContent() {
                 <div className="col-span-2 text-right">Actions</div>
               </div>
 
-              {filtered.map((item, idx) => (
+              {pageItems.map((item, idx) => (
                 <MutualFundRow
                   key={item.id}
                   item={item}
@@ -339,22 +343,22 @@ function MutualFundsContent() {
         {!isFetching && !isError && filtered.length > 0 && (
           <div className="px-5 py-3.5 border-t border-gray-100 dark:border-gray-700 flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
             <span>
-              Showing <strong className="text-gray-700 dark:text-gray-300">{((pageNumber - 1) * PAGE_SIZE) + 1}–{Math.min(pageNumber * PAGE_SIZE, totalCount)}</strong> of <strong className="text-gray-700 dark:text-gray-300">{totalCount}</strong> funds
+              Showing <strong className="text-gray-700 dark:text-gray-300">{((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)}</strong> of <strong className="text-gray-700 dark:text-gray-300">{totalCount}</strong> funds
             </span>
             <div className="flex gap-1.5">
               <button
-                onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                disabled={pageNumber === 1}
+                onClick={() => setPageNumber(Math.max(1, currentPage - 1))}
+                disabled={currentPage === 1}
                 className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 transition font-medium cursor-pointer"
               >
                 ← Prev
               </button>
               <span className="flex items-center px-2 font-semibold text-gray-700 dark:text-gray-300">
-                {pageNumber} / {totalPages}
+                {currentPage} / {totalPages}
               </span>
               <button
-                onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                disabled={pageNumber >= totalPages}
+                onClick={() => setPageNumber(Math.min(totalPages, currentPage + 1))}
+                disabled={currentPage >= totalPages}
                 className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 transition font-medium cursor-pointer"
               >
                 Next →
@@ -425,6 +429,19 @@ function MutualFundsContent() {
                   />
                 </label>
               )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Fund ID *
+              </label>
+              <input
+                type="text"
+                value={form.fundId}
+                onChange={(e) => setForm({ ...form, fundId: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800/60 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
+              />
+              {formErrors.fundId && <p className="text-xs text-red-500 mt-1">{formErrors.fundId}</p>}
             </div>
 
             {/* Display Name / Header */}
@@ -628,14 +645,20 @@ function MutualFundsContent() {
 function MutualFundRow({
   item, index, onView, onEdit, onDelete,
 }: { item: MutualFundContent; index: number; onView: () => void; onEdit: () => void; onDelete: () => void }) {
-  const riskMeta = RISK_META[item.riskLevel || 'Low Risk'] ?? RISK_META['Low Risk'];
+  const riskMeta = item.riskLevel
+    ? RISK_META[item.riskLevel]
+    : {
+        color: 'text-gray-600 dark:text-gray-400',
+        bg: 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700',
+        label: 'Not specified',
+      };
 
   return (
     <div className="grid grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-gray-50/60 dark:hover:bg-gray-700/20 transition-colors group border-b border-gray-50 dark:border-gray-800/40">
       {/* 1. S/N */}
       <div className="col-span-12 md:col-span-1 flex justify-center">
         <span className="text-xs font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-lg px-2.5 py-1 font-mono">
-          #{item.displayOrder || index + 1}
+          #{index + 1}
         </span>
       </div>
 
@@ -649,7 +672,7 @@ function MutualFundRow({
           {item.displayName}
         </button>
         <p className="text-xs text-gray-400 dark:text-gray-500 truncate max-w-sm mt-0.5">
-          {item.shortDescription || 'Alpha investment fund offering structured yields'}
+          {item.shortDescription || 'No description provided'}
         </p>
       </div>
 
@@ -657,7 +680,7 @@ function MutualFundRow({
       <div className="hidden md:flex col-span-2 justify-center items-center">
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${riskMeta.bg} ${riskMeta.color}`}>
           <Wifi size={11} />
-          {item.riskLevel || 'Low Risk'}
+          {item.riskLevel || 'Not specified'}
         </span>
       </div>
 
@@ -667,7 +690,7 @@ function MutualFundRow({
           <TrendingUp size={11} /> {item.expectedYieldLabel || 'Not specified'}
         </span>
         <span className="text-[10px] text-gray-400 mt-1">
-          {item.durationLabel || '12 – 36 months'}
+          {item.durationLabel || 'Not specified'}
         </span>
       </div>
 

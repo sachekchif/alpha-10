@@ -47,7 +47,7 @@ const ROLES_OPTIONS = [
   { value: 'Operations', label: 'Operations' },
 ];
 
-const CREATABLE_ROLES = ['SuperAdmin', 'Control', 'Approver', 'Initiator', 'Audit', 'Operations'];
+const CREATABLE_ROLES = ['Control', 'Approver', 'Initiator', 'Audit', 'Operations'];
 
 function roleBadgeColor(role: string) {
   const r = (role || '').toLowerCase();
@@ -359,7 +359,7 @@ function AdminManagementContent() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">

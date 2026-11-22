@@ -47,9 +47,9 @@ export default function ActivityLogsPage() {
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
   const modules = [
-    'AdminUser', 'RetailKyc', 'CorporateOnboard', 'InvestmentEducation', 
-    'MutualFundContent', 'PortfolioSettings', 'CashInflowGLs', 'SystemConfig', 
-    'Learn', 'Support'
+    'AdminUser', 'RetailKyc', 'CorporateOnboard', 'InvestmentEducation',
+    'MutualFundContent', 'PortfolioSettings', 'CashInflowGLs', 'FundingAccountGls',
+    'SystemConfig', 'Learn', 'Support', 'PepReview', 'Permissions',
   ];
 
   const actions = ['Initiated', 'Approved', 'Rejected', 'Created', 'Updated', 'Deleted'];
@@ -199,7 +199,7 @@ export default function ActivityLogsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="platform-table w-full text-left text-xs border-collapse">
               <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                 <tr>
                   <th className="px-3 py-2 w-10 text-center border-b border-r border-gray-200 dark:border-gray-700">

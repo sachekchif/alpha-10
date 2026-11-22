@@ -19,7 +19,7 @@ export default function TablesRow({ role }: { role: string }) {
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-500 whitespace-nowrap">
+            <table className="platform-table w-full text-left text-sm text-gray-500 whitespace-nowrap">
               <thead className="text-xs text-gray-400 uppercase bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 font-semibold rounded-l-lg">User</th>
@@ -51,7 +51,7 @@ export default function TablesRow({ role }: { role: string }) {
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-500 whitespace-nowrap">
+            <table className="platform-table w-full text-left text-sm text-gray-500 whitespace-nowrap">
               <thead className="text-xs text-gray-400 uppercase bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 font-semibold rounded-l-lg">Name / Company</th>

@@ -217,7 +217,7 @@ export default function RetailUsersPage() {
             </div>
           ) : null}
 
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="platform-table w-full text-left text-xs border-collapse">
             <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
               <tr>
                 <th className="px-3 py-2 w-10 text-center border-b border-r border-gray-200 dark:border-gray-700">#</th>

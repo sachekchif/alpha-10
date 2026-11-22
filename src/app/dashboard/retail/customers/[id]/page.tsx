@@ -106,6 +106,15 @@ function CopyButton({ text, label }: { text?: string; label?: string }) {
   );
 }
 
+function formatAmount(value?: number | string | null) {
+  if (value === undefined || value === null || value === '') return 'Not available';
+  const amount = Number(value);
+  if (Number.isFinite(amount)) {
+    return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return typeof value === 'number' ? 'Not available' : String(value);
+}
+
 type TabType =
   | 'overview'
   | 'investments'
@@ -151,7 +160,7 @@ export default function CustomerDetailPage() {
   const [selectedFixedReturn, setSelectedFixedReturn] = useState<FixedReturnItem | null>(null);
   const [selectedBond, setSelectedBond] = useState<BondHolding | null>(null);
   const [showCreateCashAccountModal, setShowCreateCashAccountModal] = useState(false);
-  const [cashAccountPlanId, setCashAccountPlanId] = useState('DEFAULT');
+  const [cashAccountPlanId, setCashAccountPlanId] = useState('');
 
   // ── Transactions State & Query (Supports Type & Status filters from API) ─────
   const [txPage, setTxPage] = useState(1);
@@ -195,7 +204,7 @@ export default function CustomerDetailPage() {
   const [fundDetailModal, setFundDetailModal] = useState<any | null>(null);
   const [fundTxModal, setFundTxModal] = useState<any[] | null>(null);
   const [fundStatementModal, setFundStatementModal] = useState<string | null>(null);
-  const [penaltyAmountInput, setPenaltyAmountInput] = useState<string>('50000');
+  const [penaltyAmountInput, setPenaltyAmountInput] = useState<string>('');
   const [penaltyResultModal, setPenaltyResultModal] = useState<any | null>(null);
   const [accruedInterestModal, setAccruedInterestModal] = useState<any | null>(null);
   const [activeFundModal, setActiveFundModal] = useState<'account' | 'tx' | 'statement' | 'penalty' | 'interest' | null>(null);
@@ -217,7 +226,7 @@ export default function CustomerDetailPage() {
     addressStreet: '',
     addressCity: '',
     addressState: '',
-    addressCountry: 'Nigeria',
+    addressCountry: '',
     alternateEmail: '',
     alternatePhoneNumber: '',
     remarks: '',
@@ -229,7 +238,7 @@ export default function CustomerDetailPage() {
   };
 
   const handlePullByCustomerId = async () => {
-    if (!symplusCustomerId || symplusCustomerId === '—') {
+    if (!symplusCustomerId) {
       showToast('No valid Symplus Customer ID available.');
       return;
     }
@@ -252,7 +261,7 @@ export default function CustomerDetailPage() {
         refetchNetworth(),
         refetchPosition(),
       ];
-      if (symplusCustomerId && symplusCustomerId !== '—') {
+      if (symplusCustomerId) {
         promises.push(triggerPullByCustomerId(symplusCustomerId).unwrap());
       }
       await Promise.allSettled(promises);
@@ -291,19 +300,31 @@ export default function CustomerDetailPage() {
       setSelectedFundAccount(fundAccountId);
       setActiveFundModal('statement');
       const res = await triggerGetFundStatement({ id: userId, fundAccountId }).unwrap();
-      const base64 = res?.data?.statementBase64 || (res as any)?.statementBase64 || 'STATEMENT_RETRIEVED';
+      const base64 = res?.data?.statementBase64 || (res as any)?.statementBase64;
+      if (!base64) {
+        setFundStatementModal(null);
+        setActiveFundModal(null);
+        showToast('No statement file was returned.');
+        return;
+      }
       setFundStatementModal(base64);
       showToast('Mutual fund statement loaded.');
     } catch (err: any) {
+      setActiveFundModal(null);
       showToast(err?.data?.detail || err?.data?.statusMessage || 'Failed to retrieve fund statement.');
     }
   };
 
   const handleCalculatePenalty = async (fundAccountId: string) => {
+    const amountNum = Number(penaltyAmountInput);
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      showToast('Enter an amount greater than zero.');
+      return;
+    }
+
     try {
       setSelectedFundAccount(fundAccountId);
       setActiveFundModal('penalty');
-      const amountNum = parseFloat(penaltyAmountInput) || 50000;
       const res = await triggerGetFundPenalty({ id: userId, fundAccountId, amount: amountNum }).unwrap();
       setPenaltyResultModal(res?.data || res);
     } catch (err: any) {
@@ -324,15 +345,23 @@ export default function CustomerDetailPage() {
 
   const handleUpdateSymplusSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await updateSymplusCustomer({ id: userId, body: symplusForm }).unwrap();
-      showToast('Symplus customer details updated successfully.');
-      setShowUpdateSymplusModal(false);
-      refetch();
-      refetchSymplusUser();
-    } catch {
-      showToast('Failed to update Symplus customer details.');
-    }
+    Modal.confirm({
+      title: 'Update Symplus customer details',
+      content: 'Save these changes to the customer’s Symplus profile?',
+      okText: 'Save changes',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await updateSymplusCustomer({ id: userId, body: symplusForm }).unwrap();
+          showToast('Symplus customer details updated successfully.');
+          setShowUpdateSymplusModal(false);
+          refetch();
+          refetchSymplusUser();
+        } catch {
+          showToast('Failed to update Symplus customer details.');
+        }
+      },
+    });
   };
 
   // Data Extraction with Fallbacks
@@ -373,6 +402,7 @@ export default function CustomerDetailPage() {
     : [];
 
   const identityVal: IdentityValidation = idValidationData?.data || (identityValidation as IdentityValidation) || {};
+  const hasIdentityValidation = Boolean(idValidationData?.data || fullDataObj.identityValidation);
 
   const rawNok = nokData?.data || fullDataObj.nextOfKin;
   const nextOfKinList: NextOfKin[] = Array.isArray(rawNok)
@@ -380,8 +410,23 @@ export default function CustomerDetailPage() {
     : rawNok
     ? [rawNok]
     : [];
+  const spouseName =
+    nextOfKinList.find((nok) => nok.relationship?.toLowerCase().includes('spouse'))?.fullName || 'Not provided';
 
   const resolvedRisk: RiskProfile = riskProfileData?.data || (riskProfile as RiskProfile) || {};
+  const riskProfileCategory =
+    typeof riskProfile.risk_appetite === 'string' ? riskProfile.risk_appetite : undefined;
+  const legacyRiskScore = typeof riskProfile.risk_score === 'number' ? riskProfile.risk_score : undefined;
+  const riskCategory = resolvedRisk.riskCategory || riskProfileCategory;
+  const riskScore = resolvedRisk.riskScore ?? legacyRiskScore;
+  const totalNetworth = networthData?.data?.totalNetworth;
+  const cashBalance = networthData?.data?.cashBalance;
+  const investmentsBalance = networthData?.data?.investmentsBalance;
+  const positionAssets = positionData?.data?.assets ?? [];
+  const positionValue =
+    positionAssets.length > 0 && positionAssets.every((asset) => typeof asset.marketValue === 'number')
+      ? positionAssets.reduce((total, asset) => total + (asset.marketValue ?? 0), 0)
+      : undefined;
 
   const rawReferrals = referralsData?.data;
   const referrals: ReferralRecord[] = Array.isArray(rawReferrals)
@@ -424,15 +469,23 @@ export default function CustomerDetailPage() {
       showToast('Please specify a Plan ID.');
       return;
     }
-    try {
-      await createCashAccount({ id: userId, body: { planId: cashAccountPlanId.trim() } }).unwrap();
-      showToast('Symplus cash account created successfully.');
-      setShowCreateCashAccountModal(false);
-      setCashAccountPlanId('DEFAULT');
-      refetchCashAccounts();
-    } catch (err: any) {
-      showToast(err?.data?.detail || err?.data?.statusMessage || 'Failed to create cash account.');
-    }
+    Modal.confirm({
+      title: 'Create cash account',
+      content: `Create a cash account using plan ID ${cashAccountPlanId.trim()}?`,
+      okText: 'Create account',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await createCashAccount({ id: userId, body: { planId: cashAccountPlanId.trim() } }).unwrap();
+          showToast('Symplus cash account created successfully.');
+          setShowCreateCashAccountModal(false);
+          setCashAccountPlanId('');
+          refetchCashAccounts();
+        } catch (err: any) {
+          showToast(err?.data?.detail || err?.data?.statusMessage || 'Failed to create cash account.');
+        }
+      },
+    });
   };
   
   const fundsResponse = (fundsData?.data || {}) as Record<string, any>;
@@ -540,7 +593,7 @@ export default function CustomerDetailPage() {
   const txTotalCount = txSearchQuery.trim() ? filteredTransactions.length : apiTotalCount;
 
   const formatTxDate = (dateString?: string) => {
-    if (!dateString) return '—';
+    if (!dateString) return 'Not provided';
     const date = new Date(dateString);
     if (isNaN(date.getTime())) return dateString;
     return date.toLocaleDateString('en-US', {
@@ -555,21 +608,18 @@ export default function CustomerDetailPage() {
 
   const handleDownloadReceipt = () => {
     if (!selectedTx) return;
-    const txRef = selectedTx.reference || selectedTx.id || 'TX-RECEIPT';
+    const txRef = selectedTx.reference || selectedTx.id || 'Not provided';
     const txDate = formatTxDate(selectedTx.transactionDate || selectedTx.createdDate || selectedTx.timestamp);
-    const amountStr = Number(selectedTx.amount || 0).toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    const amountStr = formatAmount(selectedTx.amount);
     const direction = getTxDirection(selectedTx);
     const isCredit = direction === 'Credit';
     const isDebit = direction === 'Debit';
-    const status = selectedTx.status || 'Successful';
+    const status = selectedTx.status || 'Not provided';
     const customerDisplayName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username || 'Retail Customer';
 
     const formattedTxType = selectedTx.transactionType
       ? selectedTx.transactionType.replace(/([A-Z])/g, ' $1').trim()
-      : selectedTx.type || selectedTx.category || 'Transfer';
+      : selectedTx.type || selectedTx.category || 'Not provided';
 
     const receiptHtml = `<!DOCTYPE html>
 <html>
@@ -613,7 +663,7 @@ export default function CustomerDetailPage() {
     </div>
     <div class="amount-box">
       <div class="amount-label">Transaction Amount</div>
-      <div class="amount-val">${isCredit ? '+' : isDebit ? '-' : ''}₦${amountStr}</div>
+      <div class="amount-val">${selectedTx.amount === undefined ? amountStr : `${isCredit ? '+' : isDebit ? '-' : ''}₦${amountStr}`}</div>
       <span class="status-pill">${status}</span>
     </div>
     <div class="details">
@@ -623,10 +673,10 @@ export default function CustomerDetailPage() {
       <div class="row"><span class="label">Category / Action</span><span class="value">${selectedTx.category ? selectedTx.category + ' — ' : ''}${formattedTxType}</span></div>
       <div class="row"><span class="label">Direction</span><span class="value" style="color: ${isCredit ? '#047857' : isDebit ? '#b45309' : '#0f172a'}">${direction.toUpperCase()}</span></div>
       <div class="row"><span class="label">Customer Name</span><span class="value" style="font-family: inherit;">${customerDisplayName}</span></div>
-      <div class="row"><span class="label">Debit Account</span><span class="value">${selectedTx.debitAccount || '—'}${selectedTx.debitAccountName ? ' (' + selectedTx.debitAccountName + ')' : ''}</span></div>
-      <div class="row"><span class="label">Credit Account</span><span class="value">${selectedTx.creditAccount || '—'}${selectedTx.creditAccountName ? ' (' + selectedTx.creditAccountName + ')' : ''}</span></div>
+      <div class="row"><span class="label">Debit Account</span><span class="value">${selectedTx.debitAccount || 'Not provided'}${selectedTx.debitAccountName ? ' (' + selectedTx.debitAccountName + ')' : ''}</span></div>
+      <div class="row"><span class="label">Credit Account</span><span class="value">${selectedTx.creditAccount || 'Not provided'}${selectedTx.creditAccountName ? ' (' + selectedTx.creditAccountName + ')' : ''}</span></div>
       ${selectedTx.fundId ? `<div class="row"><span class="label">Fund Reference</span><span class="value">${selectedTx.fundId}${selectedTx.fundAccountId ? ' / ' + selectedTx.fundAccountId : ''}</span></div>` : ''}
-      <div class="row"><span class="label">Description</span><span class="value" style="font-family: inherit;">${selectedTx.description || selectedTx.narrative || '—'}</span></div>
+      <div class="row"><span class="label">Description</span><span class="value" style="font-family: inherit;">${selectedTx.description || selectedTx.narrative || 'Not provided'}</span></div>
     </div>
     <div class="footer">
       <p>Generated on ${new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
@@ -663,7 +713,29 @@ export default function CustomerDetailPage() {
   const rawDevices = devicesData?.data || fullDataObj.devices || [];
   const devices: UserDevice[] = Array.isArray(rawDevices) ? rawDevices : (Array.isArray((rawDevices as any)?.items) ? (rawDevices as any).items : []);
 
+  const confirmAdminAction = (
+    title: string,
+    message: string,
+    action: () => Promise<void>,
+    confirmText = 'Confirm',
+    danger = false
+  ) => {
+    Modal.confirm({
+      title,
+      content: message,
+      okText: confirmText,
+      cancelText: 'Cancel',
+      okButtonProps: { danger },
+      onOk: action,
+    });
+  };
+
   const handleRevokeDevice = async (deviceId: string) => {
+    if (!deviceId) {
+      showToast('Device identifier is unavailable.');
+      return;
+    }
+
     try {
       await revokeDevice({ id: userId, deviceId }).unwrap();
       showToast('Device access revoked successfully.');
@@ -734,23 +806,20 @@ export default function CustomerDetailPage() {
 
   const name = `${user.firstName || ''} ${user.middleName ? user.middleName + ' ' : ''}${user.lastName || ''}`.trim() || user.username || 'Retail Customer';
   const fullAddress = [user.addressStreet, user.addressCity, user.addressState, user.addressCountry].filter(Boolean).join(', ') || 'No address on file';
-  const createdDateFormatted = user.createdAt ? new Date(user.createdAt).toLocaleString('en-GB') : '—';
-  const updatedDateFormatted = user.updatedAt ? new Date(user.updatedAt).toLocaleString('en-GB') : '—';
+  const createdDateFormatted = user.createdAt ? new Date(user.createdAt).toLocaleString('en-GB') : 'Not provided';
+  const updatedDateFormatted = user.updatedAt ? new Date(user.updatedAt).toLocaleString('en-GB') : 'Not provided';
 
   // Derived Financial Highlights
-  const walletBalance = wallet.balance !== undefined ? wallet.balance : (user.balance ? Number(user.balance) : 0);
+  const walletBalance = wallet.balance ?? (user.balance !== undefined ? Number(user.balance) : undefined);
   const vNubanNumber = virtualAccount.vNuban || virtualAccount.accountNumber || user.vnuban || 'Not Assigned';
-  const symplusCustomerId = customerAccount.customerId || cashAccounts[0]?.customerId || virtualAccount.customerReference || '—';
-  const symplusSourceRef = customerAccount.customerSourceReference || '—';
-  const accountOfficerName = customerAccount.accountOfficerName || cashAccounts[0]?.accountOfficerName || '—';
-  const accountOfficerId = customerAccount.accountOfficerId || '—';
+  const symplusCustomerId = customerAccount.customerId || cashAccounts[0]?.customerId || virtualAccount.customerReference || '';
+  const accountOfficerName = customerAccount.accountOfficerName || cashAccounts[0]?.accountOfficerName || 'Not provided';
   const primaryHolding = symplusHoldings[0] || {};
-  const activeDevice = devices[0] || {};
 
   return (
     <div className="flex flex-col gap-6 pb-12 w-full animate-in fade-in duration-500 font-sans text-gray-900 dark:text-gray-100 relative">
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 border border-gray-700">
+        <div className="fixed top-5 right-5 z-50 bg-gray-900 text-white px-4 py-3 rounded-md shadow-xl flex items-center gap-3 border border-gray-700">
           <CheckCircle2 className="text-green-400" size={18} />
           <span className="text-sm font-medium">{toastMessage}</span>
         </div>
@@ -760,44 +829,44 @@ export default function CustomerDetailPage() {
       <div>
         <button
           onClick={() => router.push('/dashboard/retail/customers')}
-          className="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 transition cursor-pointer shadow-2xs flex items-center gap-2 text-xs font-semibold"
+          className="p-2.5 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 transition cursor-pointer shadow-2xs flex items-center gap-2 text-xs font-semibold"
         >
           <ArrowLeft size={16} /> Back to Customers
         </button>
       </div>
 
       {/* Profile Header Banner */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-2xs flex flex-col lg:flex-row justify-between gap-6">
+      <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-6 shadow-2xs flex flex-col lg:flex-row justify-between gap-6">
         {/* Profile Circle Avatar stacked on TOP of Information */}
         <div className="flex flex-col items-start gap-4">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-stone-800 to-[#961A1C] flex items-center justify-center text-white text-2xl font-bold shrink-0 shadow-md">
+          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-stone-800 to-[#961A1C] flex items-center justify-center text-white text-2xl font-semibold shrink-0 shadow-md">
             {name[0]}
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">{name}</h2>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white tracking-tight">{name}</h2>
               {user.username && (
                 <span className="text-xs font-mono font-medium text-gray-400">(@{user.username})</span>
               )}
               <span
-                className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${
+                className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-full border ${
                   user.status === 'Active'
                     ? 'bg-[#EDF6EE] text-[#1E6B34] border-[#D1E9D5]'
                     : 'bg-amber-50 text-amber-700 border-amber-200'
                 }`}
               >
-                {user.status || 'Active'}
+                {user.status || 'Status not provided'}
               </span>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 font-mono flex items-center gap-1">
-              <span>{user.email || 'No email'}</span>
+              <span>{user.email || 'Not provided'}</span>
               <CopyButton text={user.email} label="Email" />
             </p>
 
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400 pt-1 font-mono">
               <span className="flex items-center gap-1">
-                <Phone size={12} /> {user.phoneNumber || '—'}
+                <Phone size={12} /> {user.phoneNumber || 'Not provided'}
                 <CopyButton text={user.phoneNumber} label="Phone Number" />
               </span>
             </div>
@@ -809,32 +878,32 @@ export default function CustomerDetailPage() {
           <div className="min-w-0">
             <span className="text-gray-500 font-medium text-[11px] block truncate">Wallet Balance</span>
             <p
-              className="text-base sm:text-lg lg:text-base xl:text-lg font-bold text-gray-900 dark:text-white mt-1 font-mono truncate"
-              title={`₦${walletBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+              className="text-base sm:text-lg lg:text-base xl:text-lg font-semibold text-gray-900 dark:text-white mt-1 font-mono truncate"
+              title={walletBalance === undefined ? 'Balance not available' : `₦${formatAmount(walletBalance)}`}
             >
-              ₦{walletBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {walletBalance === undefined ? 'Not available' : `₦${formatAmount(walletBalance)}`}
             </p>
           </div>
           <div className="min-w-0">
             <span className="text-gray-500 font-medium text-[11px] block truncate">Virtual Account</span>
-            <p className="text-base sm:text-lg lg:text-base xl:text-lg font-bold text-gray-900 dark:text-white mt-1 font-mono flex items-center gap-1 min-w-0">
+            <p className="text-base sm:text-lg lg:text-base xl:text-lg font-semibold text-gray-900 dark:text-white mt-1 font-mono flex items-center gap-1 min-w-0">
               <span className="truncate">{vNubanNumber}</span>
-              <CopyButton text={vNubanNumber} label="Virtual Account Number" />
+              <CopyButton text={vNubanNumber === 'Not Assigned' ? undefined : vNubanNumber} label="Virtual Account Number" />
             </p>
           </div>
           <div className="min-w-0">
             <span className="text-gray-500 font-medium text-[11px] block truncate">Mutual Fund Holding</span>
             <p
-              className="text-sm font-bold text-[#961A1C] mt-1 font-mono truncate"
-              title={primaryHolding.fund_description || (primaryHolding as any).name || (symplusHoldings.length > 0 ? 'Active Holding' : 'None')}
+              className="text-sm font-semibold text-[#961A1C] mt-1 font-mono truncate"
+              title={primaryHolding.fund_description || (primaryHolding as any).name || 'Not provided'}
             >
-              {primaryHolding.fund_description || (primaryHolding as any).name || (symplusHoldings.length > 0 ? 'Active Holding' : 'None')}
+              {primaryHolding.fund_description || (primaryHolding as any).name || 'Not provided'}
             </p>
           </div>
           <div className="min-w-0">
             <span className="text-gray-500 font-medium text-[11px] block truncate">Risk Category</span>
-            <p className="text-sm font-bold text-emerald-600 mt-1 capitalize font-mono truncate">
-              {riskProfile.risk_appetite || 'Low Risk'}
+            <p className="text-sm font-semibold text-emerald-600 mt-1 capitalize font-mono truncate">
+              {resolvedRisk.riskCategory || riskProfile.risk_appetite || 'Not provided'}
             </p>
           </div>
         </div>
@@ -855,7 +924,7 @@ export default function CustomerDetailPage() {
             onClick={() => setActiveTab(tab.id as TabType)}
             className={`flex items-center gap-1.5 px-4 py-3 border-b-2 whitespace-nowrap transition cursor-pointer ${
               activeTab === tab.id
-                ? 'border-[#961A1C] text-[#961A1C] font-bold'
+                ? 'border-[#961A1C] text-[#961A1C] font-semibold'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
             }`}
           >
@@ -873,36 +942,51 @@ export default function CustomerDetailPage() {
           {/* Top Row: Demographic & Contact Cards */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Identity Info Card */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center justify-between">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-semibold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center justify-between">
                 <span>Personal Identity & Demographics</span>
-                <span className="text-[10px] font-mono font-normal text-gray-400">ID: {userId.slice(0, 8)}...</span>
               </h3>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <span className="text-gray-400">First Name</span>
-                  <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.firstName || '—'}</p>
+                  <p className="font-medium text-gray-900 dark:text-white mt-0.5">{user.firstName || 'Not provided'}</p>
                 </div>
                 <div>
                   <span className="text-gray-400">Last Name</span>
-                  <p className="font-bold text-gray-900 dark:text-white mt-0.5">{user.lastName || '—'}</p>
+                  <p className="font-medium text-gray-900 dark:text-white mt-0.5">{user.lastName || 'Not provided'}</p>
                 </div>
                 <div>
                   <span className="text-gray-400">Middle Name</span>
-                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{user.middleName || '—'}</p>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{user.middleName || 'Not provided'}</p>
                 </div>
                 <div>
                   <span className="text-gray-400">Gender</span>
-                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{user.gender || 'Male'}</p>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{user.gender || 'Not provided'}</p>
                 </div>
                 <div>
                   <span className="text-gray-400">Date of Birth</span>
-                  <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{user.dateOfBirth || '21-Jul-1992'}</p>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5 font-mono">{user.dateOfBirth || 'Not provided'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-500">Marital Status</span>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{kyc.maritalStatus || 'Not provided'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-500">Mother&apos;s Maiden Name</span>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{kyc.motherMaidenName || 'Not provided'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-500">Wedding Anniversary</span>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{kyc.weddingAnniversaryDate || 'Not provided'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-500">Spouse Name</span>
+                  <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{spouseName}</p>
                 </div>
                 <div>
                   <span className="text-gray-400">Username</span>
                   <p className="font-semibold text-gray-800 dark:text-gray-200 mt-0.5 font-mono flex items-center gap-1">
-                    <span>{user.username ? `@${user.username}` : '—'}</span>
+                    <span>{user.username ? `@${user.username}` : 'Not provided'}</span>
                     <CopyButton text={user.username} label="Username" />
                   </p>
                 </div>
@@ -918,22 +1002,22 @@ export default function CustomerDetailPage() {
             </div>
 
             {/* Contact & Location Card */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-semibold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
                 Contact & Address Configuration
               </h3>
               <div className="space-y-3">
                 <div>
                   <span className="text-gray-400">Primary Email Address</span>
-                  <p className="font-bold text-gray-900 dark:text-white mt-0.5 flex items-center gap-1">
-                    <span>{user.email || 'owoyeyeayokulehin@gmail.com'}</span>
+                  <p className="font-semibold text-gray-900 dark:text-white mt-0.5 flex items-center gap-1">
+                    <span>{user.email || 'Not provided'}</span>
                     <CopyButton text={user.email} label="Email" />
                   </p>
                 </div>
                 <div>
                   <span className="text-gray-400">Primary Phone Number</span>
-                  <p className="font-bold text-gray-900 dark:text-white mt-0.5 font-mono flex items-center gap-1">
-                    <span>{user.phoneNumber || '08139603898'}</span>
+                  <p className="font-semibold text-gray-900 dark:text-white mt-0.5 font-mono flex items-center gap-1">
+                    <span>{user.phoneNumber || 'Not provided'}</span>
                     <CopyButton text={user.phoneNumber} label="Phone Number" />
                   </p>
                 </div>
@@ -948,22 +1032,26 @@ export default function CustomerDetailPage() {
           {/* Middle Row: Stored Identity Validation & Investor Risk Profile */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Stored Identity Validation Card (GET /api/retail/users/{id}/identity-validation) */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <ShieldCheck size={16} className="text-[#961A1C]" />
                   <span>Identity Validation (BVN & NIN)</span>
                 </h3>
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                    identityVal.bvnVerified && identityVal.ninVerified
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase ${
+                    !hasIdentityValidation
+                      ? 'bg-gray-100 text-gray-600 border border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
+                      : identityVal.bvnVerified && identityVal.ninVerified
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : identityVal.bvnVerified || identityVal.ninVerified
                       ? 'bg-blue-50 text-blue-700 border border-blue-200'
                       : 'bg-amber-50 text-amber-700 border border-amber-200'
                   }`}
                 >
-                  {identityVal.bvnVerified && identityVal.ninVerified
+                  {!hasIdentityValidation
+                    ? 'Not available'
+                    : identityVal.bvnVerified && identityVal.ninVerified
                     ? 'Fully Validated'
                     : identityVal.bvnVerified || identityVal.ninVerified
                     ? 'Partially Validated'
@@ -976,17 +1064,19 @@ export default function CustomerDetailPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 text-[11px]">BVN Verification</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                        identityVal.bvnVerified
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
+                        identityVal.bvnVerified === undefined
+                          ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                          : identityVal.bvnVerified
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                       }`}
                     >
-                      {identityVal.bvnVerified ? 'MATCHED' : 'PENDING'}
+                      {identityVal.bvnVerified === undefined ? 'NOT AVAILABLE' : identityVal.bvnVerified ? 'MATCHED' : 'PENDING'}
                     </span>
                   </div>
-                  <p className="font-mono font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
-                    <span>{maskBvn(user.bvn || (identityVal.bvnData as any)?.bvn) || '—'}</span>
+                  <p className="font-mono font-semibold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{maskBvn(user.bvn || (identityVal.bvnData as any)?.bvn) || 'Not provided'}</span>
                   </p>
                 </div>
 
@@ -994,18 +1084,19 @@ export default function CustomerDetailPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 text-[11px]">NIN Verification</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                        identityVal.ninVerified
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
+                        identityVal.ninVerified === undefined
+                          ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                          : identityVal.ninVerified
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                       }`}
                     >
-                      {identityVal.ninVerified ? 'MATCHED' : 'PENDING'}
+                      {identityVal.ninVerified === undefined ? 'NOT AVAILABLE' : identityVal.ninVerified ? 'MATCHED' : 'PENDING'}
                     </span>
                   </div>
-                  <p className="font-mono font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
-                    <span>{(identityVal.ninData as any)?.nin || (user as any).nin || kyc.nationalId || '—'}</span>
-                    <CopyButton text={(identityVal.ninData as any)?.nin || (user as any).nin || kyc.nationalId} label="NIN" />
+                  <p className="font-medium text-gray-600 dark:text-gray-300 mt-1">
+                    National identification number is not displayed.
                   </p>
                 </div>
               </div>
@@ -1014,56 +1105,57 @@ export default function CustomerDetailPage() {
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Verified Legal Name:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
-                    {(identityVal.bvnData as any)?.legalName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || '—'}
+                    {(identityVal.bvnData as any)?.legalName || 'Not provided'}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Verification Timestamp:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
-                    {identityVal.verifiedAt ? formatTxDate(identityVal.verifiedAt) : 'During Onboarding'}
+                    {identityVal.verifiedAt ? formatTxDate(identityVal.verifiedAt) : 'Not provided'}
                   </span>
                 </div>
               </div>
             </div>
 
             {/* Investor Risk Profile Card (GET /api/retail/users/{id}/risk-profile) */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <PieChart size={16} className="text-[#961A1C]" />
                   <span>Risk Profile & Suitability</span>
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {resolvedRisk.riskCategory || (resolvedRisk as any).risk_appetite || (riskProfile as any).risk_appetite || 'Low Risk'}
+                <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
+                  riskCategory
+                    ? 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
+                    : 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-700'
+                }`}>
+                  {riskCategory || 'Not provided'}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] block">Risk Score</span>
-                  <p className="font-mono text-xl font-bold text-gray-900 dark:text-white mt-1">
-                    {resolvedRisk.riskScore ?? (resolvedRisk as any).risk_score ?? 25} / 100
+                  <p className="font-mono text-xl font-semibold text-gray-900 dark:text-white mt-1">
+                    {riskScore ?? 'Not provided'}
+                    {riskScore !== undefined && ' / 100'}
                   </p>
                 </div>
                 <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] block">Risk Category</span>
-                  <p className="font-sans text-sm font-bold text-emerald-600 mt-1 capitalize">
-                    {resolvedRisk.riskCategory || (resolvedRisk as any).risk_appetite || 'Conservative'}
+                  <p className="font-sans text-sm font-semibold text-emerald-600 mt-1 capitalize">
+                    {riskCategory || 'Not provided'}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-1 space-y-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px]">
-                <div className="flex justify-between">
-                  <span className="text-gray-400 font-sans">Assessment Date:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">
-                    {resolvedRisk.assessmentDate ? formatTxDate(resolvedRisk.assessmentDate) : 'Initial Onboarding'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400 font-sans">Investment Horizon:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">Medium to Long Term</span>
-                </div>
+              <div className="pt-1 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px]">
+              <div className="flex justify-between">
+                <span className="text-gray-400 font-sans">Assessment Date:</span>
+                <span className="font-medium text-gray-800 dark:text-gray-200">
+                  {resolvedRisk.assessmentDate ? formatTxDate(resolvedRisk.assessmentDate) : 'Not provided'}
+                </span>
+              </div>
               </div>
             </div>
           </div>
@@ -1071,9 +1163,9 @@ export default function CustomerDetailPage() {
           {/* Bottom Row: Next of Kin & Referrals */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Next of Kin Card (GET /api/retail/users/{id}/kyc/next-of-kin) */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Users size={16} className="text-[#961A1C]" />
                   <span>Next of Kin & Beneficiary Contact ({nextOfKinList.length})</span>
                 </h3>
@@ -1091,23 +1183,23 @@ export default function CustomerDetailPage() {
                       className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 space-y-2"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-gray-900 dark:text-white text-xs">{nok.fullName || '—'}</span>
+                        <span className="font-medium text-gray-900 dark:text-white text-xs">{nok.fullName || 'Not provided'}</span>
                         <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                          {nok.relationship || 'Next of Kin'}
+                          {nok.relationship || 'Relationship not provided'}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-gray-600 dark:text-gray-300">
                         <div>
                           <span className="text-gray-400 block font-sans">Phone:</span>
                           <span className="flex items-center gap-1 font-semibold">
-                            {nok.phoneNumber || '—'}
+                            {nok.phoneNumber || 'Not provided'}
                             <CopyButton text={nok.phoneNumber} label="Next of Kin Phone" />
                           </span>
                         </div>
                         <div>
                           <span className="text-gray-400 block font-sans">Email:</span>
-                          <span className="truncate block font-semibold" title={nok.emailAddress || (nok as any).email || '—'}>
-                            {nok.emailAddress || (nok as any).email || '—'}
+                          <span className="truncate block font-medium" title={nok.emailAddress || (nok as any).email || 'Not provided'}>
+                            {nok.emailAddress || (nok as any).email || 'Not provided'}
                           </span>
                         </div>
                       </div>
@@ -1124,13 +1216,13 @@ export default function CustomerDetailPage() {
             </div>
 
             {/* Referrals & Member Acquisition Card (GET /referrals & /referred-by) */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Share2 size={16} className="text-[#961A1C]" />
                   <span>Referrals & Member Network</span>
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#961A1C]/10 text-[#961A1C] border border-[#961A1C]/20">
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#961A1C]/10 text-[#961A1C] border border-[#961A1C]/20">
                   {referrals.length} Referees
                 </span>
               </div>
@@ -1138,15 +1230,15 @@ export default function CustomerDetailPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] block">Customer Referral Code</span>
-                  <p className="font-mono text-base font-bold text-[#961A1C] mt-1 flex items-center gap-1">
-                    <span>{user.referralCode || '—'}</span>
+                  <p className="font-mono text-base font-semibold text-[#961A1C] mt-1 flex items-center gap-1">
+                    <span>{user.referralCode || 'No referral code'}</span>
                     <CopyButton text={user.referralCode} label="Referral Code" />
                   </p>
                 </div>
                 <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] block">Referred By</span>
-                  <p className="font-mono text-xs font-bold text-gray-800 dark:text-gray-200 mt-1 truncate" title={referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Organic Sign-up'}>
-                    {referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Organic Sign-up'}
+                  <p className="font-mono text-xs font-medium text-gray-800 dark:text-gray-200 mt-1 truncate" title={referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Not provided'}>
+                    {referredBy?.referredName || (referredBy as any)?.referrerName || (user as any).referredBy || 'Not provided'}
                   </p>
                 </div>
               </div>
@@ -1163,11 +1255,11 @@ export default function CustomerDetailPage() {
                       className="p-2.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-900/30 flex items-center justify-between text-[11px]"
                     >
                       <div>
-                        <p className="font-semibold text-gray-900 dark:text-white">{ref.referredName || 'Referred Customer'}</p>
-                        <p className="text-gray-400 font-mono text-[10px]">{ref.dateReferred ? formatTxDate(ref.dateReferred) : '—'}</p>
+                        <p className="font-medium text-gray-900 dark:text-white">{ref.referredName || 'Not provided'}</p>
+                        <p className="text-gray-500 dark:text-gray-400 text-[10px]">{ref.dateReferred ? formatTxDate(ref.dateReferred) : 'Not provided'}</p>
                       </div>
                       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {ref.rewardStatus || 'Active'}
+                        {ref.rewardStatus || 'Not provided'}
                       </span>
                     </div>
                   ))}
@@ -1183,47 +1275,45 @@ export default function CustomerDetailPage() {
         <div className="space-y-6 text-xs font-sans">
           {/* Top Row: Portfolio Overview & Balances */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
               <div className="flex items-center justify-between text-gray-500 mb-1">
                 <span className="text-[11px] font-medium">Portfolio Groups</span>
                 <Briefcase size={14} className="text-[#961A1C]" />
               </div>
-              <p className="text-lg font-bold font-mono text-gray-900 dark:text-white">
-                {portfolioGroups.length || 3} Active
+              <p className="text-lg font-semibold font-mono text-gray-900 dark:text-white">
+                {loadingPortfolioGroups ? 'Loading...' : `${portfolioGroups.length} Active`}
               </p>
-              <span className="text-[10px] text-gray-400 font-mono">Mutual Funds, Fixed Returns, Bonds</span>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
               <div className="flex items-center justify-between text-gray-500 mb-1">
                 <span className="text-[11px] font-medium">Fixed Returns</span>
                 <Clock size={14} className="text-amber-600" />
               </div>
-              <p className="text-lg font-bold font-mono text-amber-700 dark:text-amber-400">
+              <p className="text-lg font-semibold font-mono text-amber-700 dark:text-amber-400">
                 {fixedReturns.length} Placements
               </p>
-              <span className="text-[10px] text-gray-400 font-mono">
-                Total: ₦{fixedReturns.reduce((acc, fr) => acc + (fr.currentBalanceAmount || fr.investmentAmount || 0), 0).toLocaleString()}
-              </span>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
               <div className="flex items-center justify-between text-gray-500 mb-1">
                 <span className="text-[11px] font-medium">Stocks CSCS</span>
                 <TrendingUp size={14} className="text-blue-600" />
               </div>
-              <p className="text-lg font-bold font-mono text-blue-700 dark:text-blue-400">
-                {stockAccount?.cscsNumber ? 'Connected' : 'Not Active'}
+              <p className="text-lg font-medium font-mono text-blue-700 dark:text-blue-400">
+                {stockAccount ? 'Connected' : 'Not active'}
               </p>
-              <span className="text-[10px] text-gray-400 font-mono">Broker: {stockAccount?.brokerCode || 'NGX_SBOX'}</span>
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">
+                Broker: {stockAccount?.brokerCode || 'Not provided'}
+              </span>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-4 shadow-2xs">
               <div className="flex items-center justify-between text-gray-500 mb-1">
                 <span className="text-[11px] font-medium">Bonds Holdings</span>
                 <Landmark size={14} className="text-purple-600" />
               </div>
-              <p className="text-lg font-bold font-mono text-purple-700 dark:text-purple-400">
+              <p className="text-lg font-semibold font-mono text-purple-700 dark:text-purple-400">
                 {bonds.length} Holdings
               </p>
               <span className="text-[10px] text-gray-400 font-mono">FGN & Corporate Securities</span>
@@ -1231,14 +1321,13 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 1: Fixed Returns Placements Table (GET /api/retail/users/{id}/fixed-returns) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Clock size={16} className="text-[#961A1C]" />
                   <span>Fixed Returns Placements ({fixedReturns.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Live term deposit locks & accrued interest</p>
               </div>
             </div>
 
@@ -1253,10 +1342,9 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
-                      <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Placement ID</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Product / Description</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Tenor</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Investment Amount</th>
@@ -1267,45 +1355,40 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {fixedReturns.map((fr, idx) => {
                       const isClosed = (fr.isClosedYesNo || '').toUpperCase() === 'YES';
                       return (
                         <tr key={fr.placementId || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
-                            <span className="flex items-center gap-1">
-                              {fr.placementId || '—'}
-                              <CopyButton text={fr.placementId} label="Placement ID" />
-                            </span>
-                          </td>
                           <td className="px-3.5 py-2.5 font-sans">
-                            <p className="font-semibold text-gray-800 dark:text-gray-200">{fr.productDescription || fr.fundDescription || 'Fixed Return Investment'}</p>
-                            <span className="text-[10px] text-gray-400 font-mono">Code: {fr.productId || 'APIN'}</span>
+                            <p className="font-medium text-gray-800 dark:text-gray-200">{fr.productDescription || fr.fundDescription || 'Not provided'}</p>
                           </td>
                           <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
-                            {fr.tenorDays ? `${fr.tenorDays} Days` : '90 Days'}
+                            {fr.tenorDays !== undefined ? `${fr.tenorDays} Days` : 'Not provided'}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
-                            ₦{(fr.investmentAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <td className="px-3.5 py-2.5 text-right font-medium text-gray-900 dark:text-white whitespace-nowrap">
+                            {fr.investmentAmount === undefined ? 'Not available' : `₦${formatAmount(fr.investmentAmount)}`}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                            ₦{(fr.currentBalanceAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <td className="px-3.5 py-2.5 text-right font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                            {fr.currentBalanceAmount === undefined ? 'Not available' : `₦${formatAmount(fr.currentBalanceAmount)}`}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-indigo-600 dark:text-indigo-400 whitespace-nowrap font-bold">
-                            +₦{(fr.accruedInterestAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <td className="px-3.5 py-2.5 text-right text-indigo-600 dark:text-indigo-400 whitespace-nowrap font-medium">
+                            {fr.accruedInterestAmount === undefined ? 'Not available' : `₦${formatAmount(fr.accruedInterestAmount)}`}
                           </td>
                           <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                            {fr.maturityDate || '2027-01-19'}
+                            {fr.maturityDate || 'Not provided'}
                           </td>
                           <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                isClosed
+                              className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                                fr.isClosedYesNo === undefined
+                                  ? 'bg-gray-100 text-gray-600 border border-gray-200'
+                                  : isClosed
                                   ? 'bg-gray-100 text-gray-600 border border-gray-200'
                                   : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               }`}
                             >
-                              {isClosed ? 'Matured / Closed' : 'Active Lock'}
+                              {fr.isClosedYesNo === undefined ? 'Not provided' : isClosed ? 'Matured / Closed' : 'Active'}
                             </span>
                           </td>
                           <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
@@ -1326,23 +1409,28 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 2: Stocks Trading Account (CSCS / CHN / NGX) (GET /api/retail/users/{id}/stocks) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <TrendingUp size={16} className="text-[#961A1C]" />
                   <span>Stocks Trading Account (CSCS & InfoWare)</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Central Securities Clearing System integration</p>
               </div>
               <span
-                className={`px-2.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                  stockAccount?.agreementAccepted
+                className={`px-2.5 py-0.5 rounded text-[10px] font-medium ${
+                  stockAccount?.agreementAccepted === undefined
+                    ? 'bg-gray-100 text-gray-600 border border-gray-200'
+                    : stockAccount.agreementAccepted
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
               >
-                {stockAccount?.agreementAccepted ? 'Trading Agreement Accepted' : 'Agreement Pending'}
+                {stockAccount?.agreementAccepted === undefined
+                  ? 'Agreement status not provided'
+                  : stockAccount.agreementAccepted
+                  ? 'Trading agreement accepted'
+                  : 'Agreement pending'}
               </span>
             </div>
 
@@ -1359,53 +1447,52 @@ export default function CustomerDetailPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
                 <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] font-sans block">CSCS Number</span>
-                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
-                    <span>{stockAccount.cscsNumber || '—'}</span>
+                  <p className="text-base font-semibold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.cscsNumber || 'Not provided'}</span>
                     <CopyButton text={stockAccount.cscsNumber} label="CSCS Number" />
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] font-sans block">CHN (Clearing House)</span>
-                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
-                    <span>{stockAccount.chnNumber || '—'}</span>
+                  <p className="text-base font-semibold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.chnNumber || 'Not provided'}</span>
                     <CopyButton text={stockAccount.chnNumber} label="CHN Number" />
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] font-sans block">InfoWare ID</span>
-                  <p className="text-base font-bold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
-                    <span>{stockAccount.infoWareId || '—'}</span>
+                  <p className="text-base font-semibold text-gray-900 dark:text-white mt-1 flex items-center gap-1">
+                    <span>{stockAccount.infoWareId || 'Not provided'}</span>
                     <CopyButton text={stockAccount.infoWareId} label="InfoWare ID" />
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
                   <span className="text-gray-400 text-[11px] font-sans block">Broker Code</span>
-                  <p className="text-base font-bold text-[#961A1C] mt-1">
-                    {stockAccount.brokerCode || 'NGX_SBOX'}
+                  <p className="text-base font-semibold text-[#961A1C] mt-1">
+                    {stockAccount.brokerCode || 'Not provided'}
                   </p>
                 </div>
 
                 <div className="col-span-2 sm:col-span-4 p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/20 dark:bg-gray-900/20 flex flex-wrap justify-between items-center text-[11px] text-gray-500">
-                  <span>Customer AID: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.custAid || '—'}</strong></span>
-                  <span>Agreement Accepted At: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.agreementAcceptedAt ? formatTxDate(stockAccount.agreementAcceptedAt) : '21 Oct 2026, 14:00'}</strong></span>
-                  <span>Created: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.createdAt ? formatTxDate(stockAccount.createdAt) : '18 Oct 2026'}</strong></span>
+                  <span>Customer AID: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.custAid || 'Not provided'}</strong></span>
+                  <span>Agreement accepted at: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.agreementAcceptedAt ? formatTxDate(stockAccount.agreementAcceptedAt) : 'Not provided'}</strong></span>
+                  <span>Created: <strong className="text-gray-800 dark:text-gray-200">{stockAccount.createdAt ? formatTxDate(stockAccount.createdAt) : 'Not provided'}</strong></span>
                 </div>
               </div>
             )}
           </div>
 
           {/* Section 3: Bonds Holdings Table (GET /api/retail/users/{id}/bonds) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Landmark size={16} className="text-[#961A1C]" />
                   <span>Bond Holdings & Fixed Income Securities ({bonds.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">FGN savings bonds, state and corporate debentures</p>
               </div>
             </div>
 
@@ -1420,8 +1507,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Order Number</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Bond Name / Code</th>
@@ -1432,31 +1519,31 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {bonds.map((bond, idx) => (
                       <tr key={bond.orderNumber || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white whitespace-nowrap">
                           <span className="flex items-center gap-1">
-                            {bond.orderNumber || '—'}
+                            {bond.orderNumber || 'Not provided'}
                             <CopyButton text={bond.orderNumber} label="Order Number" />
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 font-sans">
-                          <p className="font-semibold text-gray-800 dark:text-gray-200">{bond.bondName || bond.name || 'FGN Bond'}</p>
-                          <span className="text-[10px] text-gray-400 font-mono">{bond.bondCode || bond.code || 'BND-FGN'}</span>
+                          <p className="font-medium text-gray-800 dark:text-gray-200">{bond.bondName || bond.name || 'Not provided'}</p>
+                          <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">{bond.bondCode || bond.code || 'Not provided'}</span>
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
-                          ₦{(bond.faceValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-3.5 py-2.5 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">
+                          {bond.faceValue === undefined ? 'Not available' : `₦${formatAmount(bond.faceValue)}`}
                         </td>
-                        <td className="px-3.5 py-2.5 text-center text-emerald-600 font-bold whitespace-nowrap">
-                          {bond.couponRate ? `${bond.couponRate}% p.a.` : '—'}
+                        <td className="px-3.5 py-2.5 text-center text-emerald-600 font-semibold whitespace-nowrap">
+                          {bond.couponRate === undefined ? 'Not provided' : `${bond.couponRate}% p.a.`}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                          {bond.maturityDate || '—'}
+                          {bond.maturityDate || 'Not provided'}
                         </td>
                         <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {bond.status || 'Active'}
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {bond.status || 'Not provided'}
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
@@ -1476,14 +1563,13 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 4: Mutual Fund Accounts & Action Tools (GET /api/retail/users/{id}/mutual-funds) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <PieChart size={16} className="text-[#961A1C]" />
                   <span>Mutual Fund Accounts ({symplusHoldings.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Holdings, performance statement generator, and accrued interest</p>
               </div>
             </div>
 
@@ -1494,8 +1580,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Fund Account ID</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Description</th>
@@ -1506,67 +1592,72 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Actions & Tools</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {symplusHoldings.map((fund, idx) => {
-                      const fundAcctId = fund.fund_account_id || `FUND-00${idx + 1}`;
-                      const isPositive = (fund.gain_loss_amount || 0) >= 0;
+                      const fundAcctId = fund.fund_account_id;
+                      const isPositive = (fund.gain_loss_amount ?? 0) >= 0;
                       return (
-                        <tr key={fundAcctId} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                        <tr key={fundAcctId || `${fund.fund_id || 'fund'}-${idx}`} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                          <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white whitespace-nowrap">
                             <span className="flex items-center gap-1">
-                              {fundAcctId}
+                              {fundAcctId || 'Not provided'}
                               <CopyButton text={fundAcctId} label="Fund Account ID" />
                             </span>
                           </td>
                           <td className="px-3.5 py-2.5 font-sans">
-                            <p className="font-semibold text-gray-800 dark:text-gray-200">{fund.fund_description || 'ALPHA10 DOLLAR FUND'}</p>
-                            <span className="text-[10px] text-gray-400 font-mono">{fund.account_description || 'Retail Investment'}</span>
+                            <p className="font-medium text-gray-800 dark:text-gray-200">{fund.fund_description || 'Not provided'}</p>
+                            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">{fund.account_description || 'Not provided'}</span>
                           </td>
-                          <td className="px-3.5 py-2.5 text-center font-bold text-purple-600">
-                            {fund.fund_currency || 'USD'}
+                          <td className="px-3.5 py-2.5 text-center font-semibold text-purple-600">
+                            {fund.fund_currency || 'Not provided'}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-gray-800 dark:text-gray-200">
-                            {(fund.balance_quantity || 0).toLocaleString()}
+                          <td className="px-3.5 py-2.5 text-right font-semibold text-gray-800 dark:text-gray-200">
+                            {fund.balance_quantity === undefined ? 'Not available' : fund.balance_quantity.toLocaleString()}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                            ₦{(fund.current_value || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                            {fund.current_value === undefined ? 'Not available' : `₦${formatAmount(fund.current_value)}`}
                           </td>
-                          <td className={`px-3.5 py-2.5 text-right font-bold ${isPositive ? 'text-emerald-600' : 'text-red-600'}`}>
-                            {isPositive ? '+' : ''}₦{(fund.gain_loss_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          <td className={`px-3.5 py-2.5 text-right font-medium ${fund.gain_loss_amount === undefined ? 'text-gray-500' : isPositive ? 'text-emerald-600' : 'text-red-600'}`}>
+                            {fund.gain_loss_amount === undefined ? 'Not available' : `${isPositive ? '+' : ''}₦${formatAmount(fund.gain_loss_amount)}`}
                           </td>
                           <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5 flex-wrap">
                               <button
-                                onClick={() => handleInspectFundAccount(fundAcctId)}
-                                className="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded text-[10px] font-semibold transition cursor-pointer"
+                                onClick={() => { if (fundAcctId) handleInspectFundAccount(fundAcctId); }}
+                                disabled={!fundAcctId}
+                                className="px-2 py-1 bg-white hover:bg-gray-50 text-[#961A1C] border border-[#961A1C]/30 rounded-md text-[10px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Inspect Account"
                               >
                                 Details
                               </button>
                               <button
-                                onClick={() => handleInspectFundTransactions(fundAcctId)}
-                                className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                onClick={() => { if (fundAcctId) handleInspectFundTransactions(fundAcctId); }}
+                                disabled={!fundAcctId}
+                                className="px-2 py-1 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 rounded-md text-[10px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Fund Transactions"
                               >
                                 History
                               </button>
                               <button
-                                onClick={() => handleFetchFundStatement(fundAcctId)}
-                                className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                onClick={() => { if (fundAcctId) handleFetchFundStatement(fundAcctId); }}
+                                disabled={!fundAcctId}
+                                className="px-2 py-1 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 rounded-md text-[10px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Download Statement"
                               >
                                 Statement
                               </button>
                               <button
-                                onClick={() => handleFetchAccruedInterest(fundAcctId)}
-                                className="px-2 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                onClick={() => { if (fundAcctId) handleFetchAccruedInterest(fundAcctId); }}
+                                disabled={!fundAcctId}
+                                className="px-2 py-1 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 rounded-md text-[10px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Accrued Interest"
                               >
                                 Interest
                               </button>
                               <button
-                                onClick={() => handleCalculatePenalty(fundAcctId)}
-                                className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded text-[10px] font-semibold transition cursor-pointer"
+                                onClick={() => { if (fundAcctId) handleCalculatePenalty(fundAcctId); }}
+                                disabled={!fundAcctId}
+                                className="px-2 py-1 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 rounded-md text-[10px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Penalty Calculator"
                               >
                                 Penalty
@@ -1590,30 +1681,30 @@ export default function CustomerDetailPage() {
           {/* Top Row: NGN Wallet & Virtual Account Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* NGN Wallet Card */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <span className="font-bold text-[#961A1C] text-sm">In-App NGN Wallet</span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {wallet.status || 'Active'}
+                <span className="font-semibold text-[#961A1C] text-sm">In-App NGN Wallet</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                  {wallet.status || 'Status not provided'}
                 </span>
               </div>
               <div>
                 <span className="text-gray-400 text-[11px]">Wallet Balance</span>
-                <p className="text-2xl font-bold text-gray-900 dark:text-white font-mono mt-0.5">
-                  ₦{walletBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                <p className="text-2xl font-semibold text-gray-900 dark:text-white font-mono mt-0.5">
+                  {walletBalance === undefined ? 'Not available' : `₦${formatAmount(walletBalance)}`}
                 </p>
               </div>
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Currency:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{wallet.currency || 'NGN'}</span>
+                  <span className="font-medium text-gray-800 dark:text-gray-200">{wallet.currency || 'Not provided'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Active Since:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
                     {wallet.createdAt
                       ? new Date(wallet.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                      : '27 Aug 2026, 14:31'}
+                      : 'Not provided'}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -1621,47 +1712,43 @@ export default function CustomerDetailPage() {
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
                     {wallet.updatedAt
                       ? new Date(wallet.updatedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                      : '27 Aug 2026, 14:31'}
+                      : 'Not provided'}
                   </span>
                 </div>
               </div>
             </div>
 
             {/* Virtual Account Card */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-3">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <span className="font-bold text-gray-900 dark:text-white text-sm">Virtual Account (vNUBAN)</span>
+                <span className="font-semibold text-gray-900 dark:text-white text-sm">Virtual Account (vNUBAN)</span>
                 <div className="flex items-center gap-1">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    {virtualAccount.type || 'Static'}
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {virtualAccount.status || 'Active'}
-                  </span>
+                  {virtualAccount.type && <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-700 border border-gray-200">{virtualAccount.type}</span>}
+                  {virtualAccount.status && <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-700 border border-gray-200">{virtualAccount.status}</span>}
                 </div>
               </div>
               <div>
                 <span className="text-gray-400 text-[11px]">Virtual Account Number</span>
-                <p className="text-xl font-bold text-gray-900 dark:text-white font-mono mt-0.5 flex items-center gap-1">
+                <p className="text-xl font-semibold text-gray-900 dark:text-white font-mono mt-0.5 flex items-center gap-1">
                   <span>{vNubanNumber}</span>
-                  <CopyButton text={vNubanNumber} label="Virtual Account Number" />
+                  <CopyButton text={vNubanNumber === 'Not Assigned' ? undefined : vNubanNumber} label="Virtual Account Number" />
                 </p>
               </div>
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 font-mono text-[11px] space-y-1">
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Account Name:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200 truncate max-w-[170px]" title={virtualAccount.accountName || name}>{virtualAccount.accountName || name}</span>
+                  <span className="font-medium text-gray-800 dark:text-gray-200 truncate max-w-[170px]" title={virtualAccount.accountName || 'Not provided'}>{virtualAccount.accountName || 'Not provided'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Product Type:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{virtualAccount.productType || 'AlphaTen'}</span>
+                  <span className="font-medium text-gray-800 dark:text-gray-200">{virtualAccount.productType || 'Not provided'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-400 font-sans">Active Since:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
                     {virtualAccount.createdAt
                       ? new Date(virtualAccount.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                      : '27 Aug 2026, 14:31'}
+                      : 'Not provided'}
                   </span>
                 </div>
               </div>
@@ -1669,14 +1756,13 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 2: Local Cash Accounts (GET & POST /api/retail/users/{id}/cash-accounts) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <CreditCard size={16} className="text-[#961A1C]" />
                   <span>Local Cash Accounts ({localAccounts.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Symplus settlement cash & fund sub-accounts</p>
               </div>
               <button
                 onClick={() => setShowCreateCashAccountModal(true)}
@@ -1694,8 +1780,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Account Number</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Account Name</th>
@@ -1705,33 +1791,33 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {localAccounts.map((ca, idx) => (
                       <tr key={ca.id || ca.accountNumber || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white whitespace-nowrap">
                           <span className="flex items-center gap-1">
-                            {ca.accountNumber || ca.fundAccountNo || ca.fundAccountId || '—'}
+                            {ca.accountNumber || ca.fundAccountNo || ca.fundAccountId || 'Not provided'}
                             <CopyButton text={ca.accountNumber || ca.fundAccountNo || ca.fundAccountId} label="Cash Account Number" />
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 font-sans">
-                          <p className="font-semibold text-gray-800 dark:text-gray-200">{ca.accountName || name}</p>
+                          <p className="font-medium text-gray-800 dark:text-gray-200">{ca.accountName || 'Not provided'}</p>
                           {ca.accountOfficerName && (
                             <span className="text-[10px] text-gray-400">Officer: {ca.accountOfficerName}</span>
                           )}
                         </td>
-                        <td className="px-3.5 py-2.5 text-center font-bold text-gray-700 dark:text-gray-300">
-                          {ca.currency || 'NGN'}
+                        <td className="px-3.5 py-2.5 text-center font-semibold text-gray-700 dark:text-gray-300">
+                          {ca.currency || 'Not provided'}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                          ₦{(ca.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {ca.balance === undefined ? 'Not available' : `₦${formatAmount(ca.balance)}`}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                          {ca.planId || ca.accountType || 'Default Settlement'}
+                          {ca.planId || ca.accountType || 'Not provided'}
                         </td>
                         <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {ca.status || 'Active'}
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {ca.status || 'Not provided'}
                           </span>
                         </td>
                       </tr>
@@ -1743,14 +1829,13 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 3: Virtual Account Inflows (GET /api/retail/users/{id}/virtual-account/inflows) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <ArrowDownRight size={16} className="text-emerald-600" />
                   <span>Virtual Account Inflows ({vaInflows.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Incoming NIP deposits directly received into vNUBAN</p>
               </div>
             </div>
 
@@ -1765,8 +1850,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Timestamp</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Sender Name</th>
@@ -1776,27 +1861,27 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Session ID / Ref</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {vaInflows.map((inflow, idx) => (
                       <tr key={inflow.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
                         <td className="px-3.5 py-2.5 whitespace-nowrap text-gray-500">
                           {formatTxDate(inflow.timestamp || (inflow as any).createdAt)}
                         </td>
-                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white font-sans whitespace-nowrap">
-                          {inflow.senderName || 'Anonymous Inflow'}
+                        <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white font-sans whitespace-nowrap">
+                          {inflow.senderName || 'Not provided'}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans whitespace-nowrap">
-                          {inflow.senderBank || 'NIP Bank'}
+                          {inflow.senderBank || 'Not provided'}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                          +₦{(inflow.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {inflow.amount === undefined ? 'Not available' : `+₦${formatAmount(inflow.amount)}`}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-400 font-sans max-w-[200px] truncate" title={inflow.narration || ''}>
-                          {inflow.narration || 'vNUBAN Bank Transfer'}
+                          {inflow.narration || 'Not provided'}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-500 whitespace-nowrap">
                           <span className="flex items-center gap-1">
-                            {inflow.id || (inflow as any).sessionId || inflow.accountNumber || '—'}
+                            {inflow.id || (inflow as any).sessionId || inflow.accountNumber || 'Not provided'}
                             <CopyButton text={inflow.id || (inflow as any).sessionId || inflow.accountNumber} label="Inflow Reference" />
                           </span>
                         </td>
@@ -1809,14 +1894,13 @@ export default function CustomerDetailPage() {
           </div>
 
           {/* Section 4: Saved Transfer Beneficiaries (GET /api/retail/users/{id}/transfer-beneficiaries) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <CreditCard size={16} className="text-[#961A1C]" />
                   <span>Saved Transfer Beneficiaries ({beneficiaries.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Destination bank accounts saved for quick payouts</p>
               </div>
             </div>
 
@@ -1831,8 +1915,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Beneficiary Name</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Bank Name</th>
@@ -1840,23 +1924,23 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Date Added</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {beneficiaries.map((b, idx) => (
                       <tr key={b.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                        <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white font-sans whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white font-sans whitespace-nowrap">
                           {b.accountName || 'Beneficiary Account'}
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans whitespace-nowrap">
-                          {b.bankName || 'Nigerian Bank'}
+                          {b.bankName || 'Not provided'}
                         </td>
-                        <td className="px-3.5 py-2.5 text-gray-900 dark:text-white font-bold whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 text-gray-900 dark:text-white font-semibold whitespace-nowrap">
                           <span className="flex items-center gap-1">
-                            {b.accountNumber || '—'}
+                            {b.accountNumber || 'Not provided'}
                             <CopyButton text={b.accountNumber} label="Account Number" />
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 text-gray-500 whitespace-nowrap">
-                          {b.createdAt ? formatTxDate(b.createdAt) : '—'}
+                          {b.createdAt ? formatTxDate(b.createdAt) : 'Not provided'}
                         </td>
                       </tr>
                     ))}
@@ -1878,8 +1962,8 @@ export default function CustomerDetailPage() {
                 <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
                   Customer ID:
                 </span>
-                <span className="text-xl sm:text-2xl font-bold font-mono text-gray-900 dark:text-white tracking-tight">
-                  {symplusCustomerId}
+                <span className="text-xl sm:text-2xl font-semibold font-mono text-gray-900 dark:text-white tracking-tight">
+                  {symplusCustomerId || 'Not provided'}
                 </span>
                 <CopyButton text={symplusCustomerId} label="Customer ID" />
                 <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase ${
@@ -1887,16 +1971,15 @@ export default function CustomerDetailPage() {
                     ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
                     : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
                 }`}>
-                  {(symplusUserError || networthError || positionError) ? 'Service 401' : 'Active'}
+                  {loadingSymplusUser || loadingNetworth || loadingPosition
+                    ? 'Loading'
+                    : symplusUserError || networthError || positionError
+                    ? 'Unavailable'
+                    : symplusUserData?.data || networthData?.data || positionData?.data
+                    ? 'Available'
+                    : 'Not available'}
                 </span>
               </div>
-              {symplusSourceRef && symplusSourceRef !== '—' && (
-                <p className="text-gray-500 dark:text-gray-400 text-xs mt-1 font-mono flex items-center gap-1.5">
-                  <span>Source Ref:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{symplusSourceRef}</span>
-                  <CopyButton text={symplusSourceRef} label="Source Ref" />
-                </p>
-              )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -1951,27 +2034,27 @@ export default function CustomerDetailPage() {
                 </div>
               ) : networthError ? (
                 <div>
-                  <p className="text-xl font-bold text-gray-900 dark:text-white font-mono">₦0.00</p>
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Not available</p>
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-mono mt-1 flex items-center gap-1">
                     <AlertTriangle size={11} /> Upstream 401 (Net Worth Unavailable)
                   </p>
                 </div>
               ) : (
                 <div>
-                  <p className="text-xl font-bold text-gray-900 dark:text-white font-mono">
-                    ₦{((networthData?.data as any)?.networth || (networthData?.data as any)?.totalNetworth || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  <p className="text-xl font-semibold text-gray-900 dark:text-white font-mono">
+                    {totalNetworth === undefined ? 'Not available' : `₦${formatAmount(totalNetworth)}`}
                   </p>
                   <div className="mt-2 space-y-1.5 text-xs">
                     <div className="flex justify-between items-center">
-                      <span className="text-gray-500 dark:text-gray-400">Total Assets:</span>
+                      <span className="text-gray-500 dark:text-gray-400">Cash Balance:</span>
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                        ₦{((networthData?.data as any)?.totalAssets || 0).toLocaleString()}
+                        {cashBalance === undefined ? 'Not available' : `₦${formatAmount(cashBalance)}`}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-gray-500 dark:text-gray-400">Total Liabilities:</span>
-                      <span className="font-semibold text-red-600 dark:text-red-400 font-mono">
-                        ₦{((networthData?.data as any)?.totalLiabilities || 0).toLocaleString()}
+                      <span className="text-gray-500 dark:text-gray-400">Investments Balance:</span>
+                      <span className="font-semibold text-gray-900 dark:text-white font-mono">
+                        {investmentsBalance === undefined ? 'Not available' : `₦${formatAmount(investmentsBalance)}`}
                       </span>
                     </div>
                   </div>
@@ -1990,27 +2073,27 @@ export default function CustomerDetailPage() {
                 </div>
               ) : positionError ? (
                 <div>
-                  <p className="text-xl font-bold text-gray-900 dark:text-white font-mono">₦0.00</p>
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Not available</p>
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-mono mt-1 flex items-center gap-1">
                     <AlertTriangle size={11} /> Upstream 401 (Positions Unavailable)
                   </p>
                 </div>
               ) : (
                 <div>
-                  <p className="text-xl font-bold text-gray-900 dark:text-white font-mono">
-                    ₦{((positionData?.data as any)?.totalValue || (positionData?.data as any)?.positionValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  <p className="text-xl font-semibold text-gray-900 dark:text-white font-mono">
+                    {positionValue === undefined ? 'Not available' : `₦${formatAmount(positionValue)}`}
                   </p>
                   <div className="mt-2 space-y-1.5 text-xs">
                     <div className="flex justify-between items-center">
                       <span className="text-gray-500 dark:text-gray-400">Active Positions:</span>
                       <span className="font-semibold text-gray-900 dark:text-white font-mono">
-                        {((positionData?.data as any)?.positions || []).length || symplusHoldings.length} Holdings
+                        {positionAssets.length || symplusHoldings.length} Holdings
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-gray-500 dark:text-gray-400">Risk Profile:</span>
                       <span className="font-semibold text-[#961A1C] capitalize">
-                        {riskProfile.risk_appetite || 'Medium'}
+                        {riskCategory || 'Not provided'}
                       </span>
                     </div>
                   </div>
@@ -2034,7 +2117,7 @@ export default function CustomerDetailPage() {
                   <span className="text-gray-500 dark:text-gray-400 text-[11px] block">Primary Email</span>
                   <div className="flex items-center justify-between gap-1 mt-0.5">
                     <span className="font-semibold text-gray-900 dark:text-white font-mono truncate">
-                      {customerAccount.primaryEmail || user.email || '—'}
+                      {customerAccount.primaryEmail || user.email || 'Not provided'}
                     </span>
                     <CopyButton text={customerAccount.primaryEmail || user.email} label="Primary Email" />
                   </div>
@@ -2048,14 +2131,16 @@ export default function CustomerDetailPage() {
                 <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block font-mono">
                   Symplus Virtual Account
                 </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                  Active
-                </span>
+                {virtualAccount.status && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-medium border border-gray-200 dark:border-gray-700">
+                    {virtualAccount.status}
+                  </span>
+                )}
               </div>
               <div>
                 <span className="text-gray-500 dark:text-gray-400 text-[11px] block">Virtual Account Number</span>
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-base font-bold text-gray-900 dark:text-white font-mono">
+                  <span className="text-base font-semibold text-gray-900 dark:text-white font-mono">
                     {vNubanNumber}
                   </span>
                   <CopyButton text={vNubanNumber} label="Virtual Account Number" />
@@ -2064,13 +2149,13 @@ export default function CustomerDetailPage() {
                   <div className="flex justify-between items-center">
                     <span className="text-gray-500 dark:text-gray-400">Account Name:</span>
                     <span className="font-semibold text-gray-900 dark:text-white truncate max-w-[150px]" title={virtualAccount.accountName || name}>
-                      {virtualAccount.accountName || name}
+                      {virtualAccount.accountName || 'Not provided'}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-gray-500 dark:text-gray-400">Product:</span>
                     <span className="font-semibold text-gray-900 dark:text-white font-mono">
-                      {virtualAccount.productType || 'AlphaTen'}
+                      {virtualAccount.productType || 'Not provided'}
                     </span>
                   </div>
                 </div>
@@ -2087,8 +2172,8 @@ export default function CustomerDetailPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+              <table className="platform-table w-full text-left text-xs border-collapse">
+                <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                   <tr>
                     <th className="px-3 py-2 w-10 text-center border-b border-r border-gray-200 dark:border-gray-700">#</th>
                     <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[200px]">Fund Description</th>
@@ -2115,53 +2200,60 @@ export default function CustomerDetailPage() {
                     </tr>
                   ) : (
                     symplusHoldings.map((h: any, i: number) => {
-                      const fundAccId = h.fund_account_id || h.accountNo || h.id || 'ADF001171001';
+                      const fundAccId = h.fund_account_id || h.accountNo || h.id;
                       return (
                         <tr key={i} className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors">
                           <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
                             #{i + 1}
                           </td>
                           <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-semibold text-gray-900 dark:text-white">
-                            {h.fund_description || h.name || h.assetName || '—'}
+                            {h.fund_description || h.name || h.assetName || 'Not provided'}
                           </td>
                           <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                            {fundAccId}
+                            {fundAccId || 'Not provided'}
                           </td>
-                          <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-purple-600 font-bold whitespace-nowrap">
-                            {h.fund_currency || h.currency || 'NGN'}
+                          <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-purple-600 font-semibold whitespace-nowrap">
+                            {h.fund_currency || h.currency || 'Not provided'}
                           </td>
-                          <td className="px-3 py-2 text-right align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono font-bold text-gray-900 dark:text-white whitespace-nowrap">
-                            ₦{(h.current_value || h.value || h.amount || 0).toLocaleString()}
+                          <td className="px-3 py-2 text-right align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono font-semibold text-gray-900 dark:text-white whitespace-nowrap">
+                            {h.current_value === undefined && h.value === undefined && h.amount === undefined
+                              ? 'Not available'
+                              : `₦${formatAmount(h.current_value ?? h.value ?? h.amount)}`}
                           </td>
                           <td className="px-3 py-2 text-right align-middle border-b border-gray-200 dark:border-gray-800 whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1 flex-wrap">
                               <button
                                 onClick={() => handleInspectFundAccount(fundAccId)}
-                                className="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold rounded text-[10px] cursor-pointer border border-blue-200"
+                                disabled={!fundAccId}
+                                className="px-2 py-0.5 bg-white text-blue-700 hover:bg-blue-50 font-medium rounded-md text-[10px] cursor-pointer border border-blue-300 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Account
                               </button>
                               <button
                                 onClick={() => handleInspectFundTransactions(fundAccId)}
-                                className="px-2 py-0.5 bg-purple-50 text-purple-700 hover:bg-purple-100 font-semibold rounded text-[10px] cursor-pointer border border-purple-200"
+                                disabled={!fundAccId}
+                                className="px-2 py-0.5 bg-white text-blue-700 hover:bg-blue-50 font-medium rounded-md text-[10px] cursor-pointer border border-blue-300 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Txns
                               </button>
                               <button
                                 onClick={() => handleFetchFundStatement(fundAccId)}
-                                className="px-2 py-0.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold rounded text-[10px] cursor-pointer border border-emerald-200"
+                                disabled={!fundAccId}
+                                className="px-2 py-0.5 bg-white text-blue-700 hover:bg-blue-50 font-medium rounded-md text-[10px] cursor-pointer border border-blue-300 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Statement
                               </button>
                               <button
                                 onClick={() => handleCalculatePenalty(fundAccId)}
-                                className="px-2 py-0.5 bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold rounded text-[10px] cursor-pointer border border-amber-200"
+                                disabled={!fundAccId}
+                                className="px-2 py-0.5 bg-white text-blue-700 hover:bg-blue-50 font-medium rounded-md text-[10px] cursor-pointer border border-blue-300 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Penalty
                               </button>
                               <button
                                 onClick={() => handleFetchAccruedInterest(fundAccId)}
-                                className="px-2 py-0.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold rounded text-[10px] cursor-pointer border border-indigo-200"
+                                disabled={!fundAccId}
+                                className="px-2 py-0.5 bg-white text-blue-700 hover:bg-blue-50 font-medium rounded-md text-[10px] cursor-pointer border border-blue-300 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Interest
                               </button>
@@ -2307,8 +2399,8 @@ export default function CustomerDetailPage() {
                 <p className="text-xs text-gray-500">Try adjusting your filters or search query.</p>
               </div>
             ) : (
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+              <table className="platform-table w-full text-left text-xs border-collapse">
+                <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                   <tr>
                     <th className="px-3 py-2 w-10 text-center border-b border-r border-gray-200 dark:border-gray-700">#</th>
                     <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Timestamp</th>
@@ -2364,7 +2456,7 @@ export default function CustomerDetailPage() {
                               <span className="font-mono text-[11px] font-semibold text-gray-800 dark:text-gray-200">
                                 {tx.transactionType
                                   ? tx.transactionType.replace(/([A-Z])/g, ' $1').trim()
-                                  : tx.category || 'Transfer'}
+                                      : tx.category || 'Not provided'}
                               </span>
                             </div>
                             {tx.category && (
@@ -2383,7 +2475,7 @@ export default function CustomerDetailPage() {
                                 {tx.reference}
                               </span>
                             ) : (
-                              <span>{tx.id || '—'}</span>
+                              <span>{tx.id || 'Not provided'}</span>
                             )}
                             {tx.externalReference && tx.externalReference !== tx.reference && (
                               <div className="text-[10px] text-gray-400 font-mono truncate max-w-[150px]" title={tx.externalReference}>
@@ -2413,7 +2505,7 @@ export default function CustomerDetailPage() {
                               )}
                             </div>
                           )}
-                          {!tx.debitAccount && !tx.creditAccount && <span>—</span>}
+                          {!tx.debitAccount && !tx.creditAccount && <span>Not provided</span>}
                         </td>
 
                         {/* Description */}
@@ -2421,7 +2513,7 @@ export default function CustomerDetailPage() {
                           className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 text-xs min-w-[200px]"
                           title={tx.description || tx.narrative || ''}
                         >
-                          {tx.description || tx.narrative || '—'}
+                          {tx.description || tx.narrative || 'Not provided'}
                         </td>
 
                         {/* Amount */}
@@ -2429,19 +2521,15 @@ export default function CustomerDetailPage() {
                           <span
                             className={
                               isCredit
-                                ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                                 : isDebit
-                                ? 'text-amber-600 dark:text-amber-400 font-bold'
-                                : 'text-gray-900 dark:text-white font-bold'
+                                ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                : 'text-gray-900 dark:text-white font-semibold'
                             }
                           >
-                            {isCredit ? '+' : isDebit ? '-' : ''}₦
-                            {tx.amount
-                              ? Number(tx.amount).toLocaleString(undefined, {
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2,
-                                })
-                              : '0.00'}
+                            {tx.amount === undefined
+                              ? 'Not available'
+                              : `${isCredit ? '+' : isDebit ? '-' : ''}₦${formatAmount(tx.amount)}`}
                           </span>
                           {tx.currency && tx.currency !== 'NGN' && (
                             <span className="text-[10px] text-gray-400 ml-1">({tx.currency})</span>
@@ -2456,10 +2544,12 @@ export default function CustomerDetailPage() {
                                 ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
                                 : isPending
                                 ? 'text-amber-700 bg-amber-50 border border-amber-200'
-                                : 'text-red-700 bg-red-50 border border-red-200'
+                                : tx.status
+                                ? 'text-red-700 bg-red-50 border border-red-200'
+                                : 'text-gray-700 bg-gray-100 border border-gray-200'
                             }`}
                           >
-                            {tx.status || 'Successful'}
+                            {tx.status || 'Not provided'}
                           </span>
                         </td>
 
@@ -2522,32 +2612,34 @@ export default function CustomerDetailPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Transaction Details</h3>
+                  <h3 className="text-base font-semibold text-gray-900 dark:text-white">Transaction Details</h3>
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono tracking-wider font-medium ${
                       (selectedTx.status || '').toLowerCase() === 'successful' ||
                       (selectedTx.status || '').toLowerCase() === 'success'
                         ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
                         : (selectedTx.status || '').toLowerCase() === 'pending'
                         ? 'text-amber-700 bg-amber-50 border border-amber-200'
-                        : 'text-red-700 bg-red-50 border border-red-200'
+                        : selectedTx.status
+                        ? 'text-red-700 bg-red-50 border border-red-200'
+                        : 'text-gray-700 bg-gray-100 border border-gray-200'
                     }`}
                   >
-                    {selectedTx.status || 'Successful'}
+                    {selectedTx.status || 'Not provided'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 font-mono truncate">
-                  {selectedTx.reference || selectedTx.id || 'N/A'}
+                  {selectedTx.reference || selectedTx.id || 'Not provided'}
                 </p>
               </div>
             </div>
 
             <div className="space-y-4">
               {/* Amount Display */}
-              <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
-                <span className="text-[11px] font-mono text-gray-400 uppercase">Transaction Amount</span>
+              <div className="p-4 rounded-md bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
+                <span className="text-[11px] font-mono text-gray-500">Transaction Amount</span>
                 <p
-                  className={`text-2xl font-bold font-mono mt-1 ${
+                  className={`text-2xl font-semibold font-mono mt-1 ${
                     getTxDirection(selectedTx) === 'Credit'
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : getTxDirection(selectedTx) === 'Debit'
@@ -2555,13 +2647,9 @@ export default function CustomerDetailPage() {
                       : 'text-gray-900 dark:text-white'
                   }`}
                 >
-                  {getTxDirection(selectedTx) === 'Credit' ? '+' : getTxDirection(selectedTx) === 'Debit' ? '-' : ''}₦
-                  {selectedTx.amount
-                    ? Number(selectedTx.amount).toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })
-                    : '0.00'}
+                  {selectedTx.amount === undefined
+                    ? 'Not available'
+                    : `${getTxDirection(selectedTx) === 'Credit' ? '+' : getTxDirection(selectedTx) === 'Debit' ? '-' : ''}₦${formatAmount(selectedTx.amount)}`}
                 </p>
                 <div className="flex items-center justify-center gap-2 mt-1.5 flex-wrap">
                   {selectedTx.category && (
@@ -2572,18 +2660,18 @@ export default function CustomerDetailPage() {
                   <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                     {selectedTx.transactionType
                       ? selectedTx.transactionType.replace(/([A-Z])/g, ' $1').trim()
-                      : selectedTx.type || 'Transfer'}
+                      : selectedTx.type || 'Not provided'}
                   </span>
                 </div>
               </div>
 
               {/* Transaction Key Details */}
-              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs font-mono">
+              <div className="p-3.5 rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs font-mono">
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400">Reference:</span>
                   <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-gray-200">
                     <span className="truncate max-w-[200px]">
-                      {selectedTx.reference || selectedTx.id || '—'}
+                      {selectedTx.reference || selectedTx.id || 'Not provided'}
                     </span>
                     {(selectedTx.reference || selectedTx.id) && (
                       <CopyButton text={selectedTx.reference || selectedTx.id} label="Reference" />
@@ -2611,7 +2699,7 @@ export default function CustomerDetailPage() {
                 <div className="flex justify-between items-start py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400">Debit Account:</span>
                   <div className="text-right font-semibold text-gray-800 dark:text-gray-200">
-                    <div>{selectedTx.debitAccount || '—'}</div>
+                    <div>{selectedTx.debitAccount || 'Not provided'}</div>
                     {selectedTx.debitAccountName && (
                       <div className="text-[11px] font-sans text-gray-500 font-normal">{selectedTx.debitAccountName}</div>
                     )}
@@ -2621,7 +2709,7 @@ export default function CustomerDetailPage() {
                 <div className="flex justify-between items-start py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400">Credit Account:</span>
                   <div className="text-right font-semibold text-gray-800 dark:text-gray-200">
-                    <div>{selectedTx.creditAccount || '—'}</div>
+                    <div>{selectedTx.creditAccount || 'Not provided'}</div>
                     {selectedTx.creditAccountName && (
                       <div className="text-[11px] font-sans text-gray-500 font-normal">{selectedTx.creditAccountName}</div>
                     )}
@@ -2640,7 +2728,7 @@ export default function CustomerDetailPage() {
                 <div className="flex justify-between items-start py-1">
                   <span className="text-gray-400">Description:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200 text-right max-w-[240px] font-sans">
-                    {selectedTx.description || selectedTx.narrative || '—'}
+                    {selectedTx.description || selectedTx.narrative || 'Not provided'}
                   </span>
                 </div>
               </div>
@@ -2665,8 +2753,8 @@ export default function CustomerDetailPage() {
         <div className="space-y-6 text-xs font-sans">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Biometrics & Authentication Flags */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-semibold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
                 Biometrics & Security Controls
               </h3>
               <div className="space-y-3">
@@ -2675,8 +2763,8 @@ export default function CustomerDetailPage() {
                     <p className="font-semibold text-gray-900 dark:text-white">Biometric Login Status</p>
                     <p className="text-gray-400 text-[11px]">Face ID / Fingerprint for account access</p>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                    ENABLED
+                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                    {user.biometricLoginEnabled === undefined ? 'Not available' : user.biometricLoginEnabled ? 'Enabled' : 'Disabled'}
                   </span>
                 </div>
 
@@ -2685,8 +2773,12 @@ export default function CustomerDetailPage() {
                     <p className="font-semibold text-gray-900 dark:text-white">Biometric Transactions</p>
                     <p className="text-gray-400 text-[11px]">Fingerprint authorization for transfer payouts</p>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    ENABLED
+                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                    {user.biometricForTransactionsEnabled === undefined
+                      ? 'Not available'
+                      : user.biometricForTransactionsEnabled
+                      ? 'Enabled'
+                      : 'Disabled'}
                   </span>
                 </div>
 
@@ -2695,21 +2787,23 @@ export default function CustomerDetailPage() {
                     <p className="font-semibold text-gray-900 dark:text-white">Failed Login Attempts</p>
                     <p className="text-gray-400 text-[11px]">Consecutive invalid login counter</p>
                   </div>
-                  <span className="font-mono font-bold text-emerald-600 text-sm">0 Failed</span>
+                  <span className="font-mono font-medium text-gray-700 dark:text-gray-300 text-sm">
+                    {user.loginAttempts === undefined ? 'Not available' : `${user.loginAttempts} failed`}
+                  </span>
                 </div>
               </div>
 
               <div className="pt-2 space-y-2">
                 <button
-                  onClick={handleUnlockLogin}
-                  className="w-full p-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                  onClick={() => confirmAdminAction('Clear failed login attempts', 'Clear the failed login counter for this customer?', handleUnlockLogin, 'Clear attempts')}
+                  className="w-full p-2.5 bg-white text-blue-700 border border-blue-300 hover:bg-blue-50 font-medium rounded-md flex items-center justify-between transition cursor-pointer"
                 >
                   <span className="flex items-center gap-2"><Unlock size={14} /> Clear Failed Login Counter</span>
                   <span className="text-[10px] font-mono">Unlock Account</span>
                 </button>
                 <button
-                  onClick={handleDisableBiometrics}
-                  className="w-full p-2.5 bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                  onClick={() => confirmAdminAction('Revoke biometric access', 'Disable biometric access for this customer?', handleDisableBiometrics, 'Revoke access', true)}
+                  className="w-full p-2.5 bg-white text-blue-700 border border-blue-300 hover:bg-blue-50 font-medium rounded-md flex items-center justify-between transition cursor-pointer"
                 >
                   <span className="flex items-center gap-2"><Lock size={14} /> Revoke Biometric Access</span>
                   <span className="text-[10px] font-mono">Disable</span>
@@ -2718,34 +2812,26 @@ export default function CustomerDetailPage() {
             </div>
 
             {/* Registered Devices List */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-                Registered Devices ({devices.length || 1})
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-semibold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
+                Registered Devices ({devices.length})
               </h3>
               <div className="space-y-3">
                 {devices.length === 0 ? (
-                  <div className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-gray-900 dark:text-white">Redmi Note 14 Pro</p>
-                      <p className="text-[11px] text-gray-400 font-mono">IP: 102.91.103.203 • okhttp/4.12.0 (Android App)</p>
-                    </div>
-                    <button
-                      onClick={() => handleRevokeDevice('7d1808ce-d68a-4876-839a-01aeef356cce')}
-                      className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-bold rounded cursor-pointer"
-                    >
-                      Revoke Access
-                    </button>
-                  </div>
+                  <p className="py-4 text-center text-gray-500 dark:text-gray-400">No registered devices found.</p>
                 ) : (
                   devices.map((d) => (
                     <div key={d.id} className="p-3 border border-gray-100 dark:border-gray-700 rounded-lg flex justify-between items-center">
                       <div>
-                        <p className="font-bold text-gray-900 dark:text-white">{d.deviceName || 'Redmi Note 14 Pro'}</p>
-                        <p className="text-[11px] text-gray-400 font-mono">IP: {d.ipAddress || '102.91.103.203'} • {d.userAgent || 'Android Mobile App'}</p>
+                        <p className="font-medium text-gray-900 dark:text-white">{d.deviceName || d.model || 'Not provided'}</p>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+                          {[d.ipAddress, d.userAgent].filter(Boolean).join(' • ') || 'Device details not provided'}
+                        </p>
                       </div>
                       <button
-                        onClick={() => handleRevokeDevice(d.id!)}
-                        className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-bold rounded cursor-pointer"
+                        onClick={() => confirmAdminAction('Revoke device access', 'Revoke this device’s access to the customer account?', () => handleRevokeDevice(d.id || ''), 'Revoke access', true)}
+                        disabled={!d.id}
+                        className="px-2.5 py-1 bg-white text-blue-700 border border-blue-300 hover:bg-blue-50 text-[11px] font-medium rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Revoke Access
                       </button>
@@ -2759,40 +2845,46 @@ export default function CustomerDetailPage() {
           {/* Row 2: Security Questions & Access Recovery */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Security Questions Configuration (GET /api/retail/users/{id}/security-questions) */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Key size={16} className="text-[#961A1C]" />
                   <span>Security Questions Configuration</span>
                 </h3>
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                    secQuestions.length > 0 || user.hasSecurityQuestionsConfigured
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase ${
+                    secQuestions.length > 0 || user.hasSecurityQuestionsConfigured === true
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border border-amber-200'
                   }`}
                 >
-                  {secQuestions.length > 0 || user.hasSecurityQuestionsConfigured ? 'Configured' : 'Not Set'}
+                  {secQuestions.length > 0 || user.hasSecurityQuestionsConfigured === true
+                    ? 'Configured'
+                    : user.hasSecurityQuestionsConfigured === false
+                    ? 'Not set'
+                    : 'Not available'}
                 </span>
               </div>
 
               <div className="p-3 rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 space-y-2">
                 <div className="flex justify-between items-center text-[11px]">
                   <span className="text-gray-400">Configured Questions Count:</span>
-                  <span className="font-mono font-bold text-gray-900 dark:text-white">
-                    {secQuestions.length || (user.hasSecurityQuestionsConfigured ? '3 Configured' : '0')}
+                  <span className="font-mono font-semibold text-gray-900 dark:text-white">
+                    {secQuestions.length > 0
+                      ? secQuestions.length
+                      : user.hasSecurityQuestionsConfigured === true
+                      ? 'Configured'
+                      : user.hasSecurityQuestionsConfigured === false
+                      ? '0'
+                      : 'Not available'}
                   </span>
-                </div>
-                <div className="flex justify-between items-center text-[11px]">
-                  <span className="text-gray-400">Hash Privacy:</span>
-                  <span className="font-semibold text-emerald-600 font-mono">Answers One-Way Hashed (OAS 3.0)</span>
                 </div>
               </div>
 
               <div className="pt-2">
                 <button
-                  onClick={handleResetSecurityQuestions}
-                  className="w-full p-2.5 bg-red-50 text-red-700 hover:bg-red-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer"
+                  onClick={() => confirmAdminAction('Reset security questions', 'Clear the configured security questions for this customer?', handleResetSecurityQuestions, 'Reset questions', true)}
+                  className="w-full p-2.5 bg-white text-blue-700 border border-blue-300 hover:bg-blue-50 font-medium rounded-md flex items-center justify-between transition cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
                     <Key size={14} /> Clear & Reset Security Questions
@@ -2803,8 +2895,8 @@ export default function CustomerDetailPage() {
             </div>
 
             {/* Quick Admin Credential Actions */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
-              <h3 className="font-bold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center gap-2">
+            <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 p-5 shadow-2xs space-y-4">
+              <h3 className="font-semibold text-gray-900 dark:text-white text-sm border-b border-gray-100 dark:border-gray-700 pb-2 flex items-center gap-2">
                 <ShieldAlert size={16} className="text-[#961A1C]" />
                 <span>Customer Credential Resets</span>
               </h3>
@@ -2812,37 +2904,34 @@ export default function CustomerDetailPage() {
 
               <div className="space-y-2 pt-1">
                 <button
-                  onClick={handleResetPin}
-                  className="w-full p-2.5 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer border border-gray-200 dark:border-gray-700"
+                  onClick={() => confirmAdminAction('Send PIN reset', 'Send a PIN reset instruction to this customer?', handleResetPin, 'Send PIN reset')}
+                  className="w-full p-2.5 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 text-blue-700 dark:text-blue-300 font-medium rounded-md flex items-center justify-between transition cursor-pointer border border-blue-300 dark:border-blue-800"
                 >
                   <span className="flex items-center gap-2">
                     <Lock size={14} className="text-amber-600" /> Send PIN Reset to Customer
                   </span>
-                  <span className="text-[10px] font-mono">POST /reset-pin</span>
                 </button>
 
                 <button
-                  onClick={handleResetPassword}
-                  className="w-full p-2.5 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100 font-semibold rounded-lg flex items-center justify-between transition cursor-pointer border border-gray-200 dark:border-gray-700"
+                  onClick={() => confirmAdminAction('Send password reset', 'Send a password reset instruction to this customer?', handleResetPassword, 'Send reset instruction')}
+                  className="w-full p-2.5 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 text-blue-700 dark:text-blue-300 font-medium rounded-md flex items-center justify-between transition cursor-pointer border border-blue-300 dark:border-blue-800"
                 >
                   <span className="flex items-center gap-2">
                     <Key size={14} className="text-blue-600" /> Send Password Reset OTP
                   </span>
-                  <span className="text-[10px] font-mono">POST /reset-password</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* Row 3: Customer Login Logs Table (GET /api/retail/users/{id}/login-logs) */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-900/50">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center gap-2">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-2">
                   <Activity size={16} className="text-[#961A1C]" />
                   <span>Customer Login History & Audit Trail ({loginLogs.length})</span>
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">Access logs, authentication events, and client IP addresses</p>
               </div>
             </div>
 
@@ -2857,8 +2946,8 @@ export default function CustomerDetailPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <table className="platform-table w-full text-left text-xs border-collapse">
+                  <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Timestamp</th>
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700">Client IP Address</th>
@@ -2867,35 +2956,38 @@ export default function CustomerDetailPage() {
                       <th className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-700 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-mono">
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700 font-sans text-gray-700 dark:text-gray-300">
                     {loginLogs.map((log, idx) => {
-                      const isSuccess = log.status?.toLowerCase() === 'success' || log.status?.toLowerCase() === 'successful' || log.status === undefined;
+                      const isSuccess = log.status?.toLowerCase() === 'success' || log.status?.toLowerCase() === 'successful';
+                      const isFailure = log.status !== undefined && !isSuccess;
                       return (
                         <tr key={log.id || idx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
                           <td className="px-3.5 py-2.5 whitespace-nowrap text-gray-500">
                             {formatTxDate(log.loginTime || (log as any).timestamp || (log as any).createdAt)}
                           </td>
-                          <td className="px-3.5 py-2.5 font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                          <td className="px-3.5 py-2.5 font-semibold text-gray-900 dark:text-white whitespace-nowrap">
                             <span className="flex items-center gap-1">
-                              {log.ipAddress || '102.91.103.203'}
+                              {log.ipAddress || 'Not provided'}
                               <CopyButton text={log.ipAddress} label="IP Address" />
                             </span>
                           </td>
                           <td className="px-3.5 py-2.5 text-gray-700 dark:text-gray-300 font-sans max-w-[280px] truncate" title={log.device || (log as any).userAgent || ''}>
-                            {log.device || (log as any).userAgent || 'Android Mobile App (okhttp/4.12.0)'}
+                            {log.device || (log as any).userAgent || 'Not provided'}
                           </td>
                           <td className="px-3.5 py-2.5 text-gray-600 dark:text-gray-400 font-sans whitespace-nowrap">
-                            {log.location || 'Lagos, Nigeria'}
+                            {log.location || 'Not provided'}
                           </td>
                           <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              className={`px-2 py-0.5 rounded text-[10px] font-medium ${
                                 isSuccess
                                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-red-50 text-red-700 border border-red-200'
+                                  : isFailure
+                                  ? 'bg-red-50 text-red-700 border border-red-200'
+                                  : 'bg-gray-100 text-gray-700 border border-gray-200'
                               }`}
                             >
-                              {log.status || 'Successful'}
+                              {log.status || 'Not provided'}
                             </span>
                           </td>
                         </tr>
@@ -2912,17 +3004,17 @@ export default function CustomerDetailPage() {
       {/* UPDATE SYMPLUS CUSTOMER MODAL (PATCH /api/retail/users/{id}/symplus) */}
       {showUpdateSymplusModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
+          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
             <div className="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
               <div>
-                <h3 className="font-mono font-bold text-gray-900 dark:text-white text-base">
+                <h3 className="font-mono font-semibold text-gray-900 dark:text-white text-base">
                   Update Symplus Customer Details
                 </h3>
-                <p className="text-xs text-gray-400 font-mono">PATCH /api/retail/users/{userId}/symplus</p>
+                <p className="text-xs text-gray-400">Update this customer&apos;s Symplus investment profile.</p>
               </div>
               <button
                 onClick={() => setShowUpdateSymplusModal(false)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-bold cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-semibold cursor-pointer"
               >
                 ✕
               </button>
@@ -2936,7 +3028,7 @@ export default function CustomerDetailPage() {
                     type="text"
                     value={symplusForm.employerName}
                     onChange={(e) => setSymplusForm({ ...symplusForm, employerName: e.target.value })}
-                    placeholder="e.g. KPMG Nigeria"
+                    placeholder="Employer name"
                     className="w-full p-2 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 rounded-lg focus:outline-none focus:border-[#961A1C]"
                   />
                 </div>
@@ -2993,7 +3085,7 @@ export default function CustomerDetailPage() {
                     type="text"
                     value={symplusForm.addressCity}
                     onChange={(e) => setSymplusForm({ ...symplusForm, addressCity: e.target.value })}
-                    placeholder="Lagos"
+                    placeholder="City"
                     className="w-full p-2 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 rounded-lg focus:outline-none focus:border-[#961A1C]"
                   />
                 </div>
@@ -3003,7 +3095,7 @@ export default function CustomerDetailPage() {
                     type="text"
                     value={symplusForm.addressState}
                     onChange={(e) => setSymplusForm({ ...symplusForm, addressState: e.target.value })}
-                    placeholder="Lagos"
+                    placeholder="State"
                     className="w-full p-2 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 rounded-lg focus:outline-none focus:border-[#961A1C]"
                   />
                 </div>
@@ -3013,7 +3105,7 @@ export default function CustomerDetailPage() {
                     type="text"
                     value={symplusForm.addressCountry}
                     onChange={(e) => setSymplusForm({ ...symplusForm, addressCountry: e.target.value })}
-                    placeholder="Nigeria"
+                    placeholder="Country"
                     className="w-full p-2 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 rounded-lg focus:outline-none focus:border-[#961A1C]"
                   />
                 </div>
@@ -3055,17 +3147,17 @@ export default function CustomerDetailPage() {
       {/* PULL BY CUSTOMER ID LIVE RESULT MODAL */}
       {pulledDataModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
+          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
             <div className="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
               <div>
-                <h3 className="font-mono font-bold text-gray-900 dark:text-white text-base">
+                <h3 className="font-mono font-semibold text-gray-900 dark:text-white text-base">
                   Live Symplus Customer Data (Pulled)
                 </h3>
                 <p className="text-xs text-gray-400 font-mono">Customer ID: {symplusCustomerId}</p>
               </div>
               <button
                 onClick={() => setPulledDataModal(null)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-bold cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-semibold cursor-pointer"
               >
                 ✕
               </button>
@@ -3073,36 +3165,35 @@ export default function CustomerDetailPage() {
 
             <div className="space-y-4 text-xs font-mono max-h-[420px] overflow-y-auto pr-1">
               {/* Symplus Core Record */}
-              <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-xl space-y-2 border border-gray-200/60 dark:border-gray-700">
-                <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 pb-1.5 font-bold text-[#961A1C]">
+              <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-md space-y-2 border border-gray-200/60 dark:border-gray-700">
+                <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 pb-1.5 font-semibold text-[#961A1C]">
                   <span>GetCRCSCustomerByID Record</span>
                   <span className="px-2 py-0.5 rounded text-[10px] bg-purple-50 text-purple-700 border border-purple-200">
-                    {pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_type || 'Individual'}
+                    {pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_type || 'Not provided'}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div><span className="text-gray-400">Customer Name:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_name || name}</p></div>
-                  <div><span className="text-gray-400">Care Officer:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.care_officer || 'UTOMI Abigail'}</p></div>
-                  <div><span className="text-gray-400">Care Officer ID:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.care_officer_id || '000006'}</p></div>
-                  <div><span className="text-gray-400">KYC Status:</span> <p className="font-semibold text-amber-600">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.kyc_status || 'Pending'}</p></div>
-                  <div><span className="text-gray-400">Email:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.email_address || user.email}</p></div>
-                  <div><span className="text-gray-400">Phone:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.phone_numbers || user.phoneNumber}</p></div>
-                  <div><span className="text-gray-400">Created On:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.created_on ? new Date(pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.created_on).toLocaleDateString('en-GB') : '05-May-2026'}</p></div>
-                  <div><span className="text-gray-400">Country:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_country || 'NIGERIA'}</p></div>
+                  <div><span className="text-gray-400">Customer Name:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_name || 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">Care Officer:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.care_officer || 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">KYC Status:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.kyc_status || 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">Email:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.email_address || 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">Phone:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.phone_numbers || 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">Created On:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.created_on ? new Date(pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.created_on).toLocaleDateString('en-GB') : 'Not provided'}</p></div>
+                  <div><span className="text-gray-400">Country:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.symplus?.GetCRCSCustomerByID?.[0]?.customer_country || 'Not provided'}</p></div>
                 </div>
               </div>
 
               {/* Local Profile Record */}
               {pulledDataModal.local && (
-                <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-xl space-y-2 border border-gray-200/60 dark:border-gray-700">
-                  <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 pb-1.5 font-bold text-gray-900 dark:text-white">
+                <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-md space-y-2 border border-gray-200/60 dark:border-gray-700">
+                  <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 pb-1.5 font-semibold text-gray-900 dark:text-white">
                     <span>Local Database Profile</span>
                     <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {pulledDataModal.local.status || 'Active'}
+                      {pulledDataModal.local.status || 'Not provided'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div><span className="text-gray-400">Username:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">@{pulledDataModal.local.username}</p></div>
+                    <div><span className="text-gray-400">Username:</span> <p className="font-medium text-gray-800 dark:text-gray-200">{pulledDataModal.local.username ? `@${pulledDataModal.local.username}` : 'Not provided'}</p></div>
                     <div><span className="text-gray-400">BVN:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{maskBvn(pulledDataModal.local.bvn)}</p></div>
                     <div><span className="text-gray-400">Referral Code:</span> <p className="font-semibold text-[#961A1C]">{pulledDataModal.local.referralCode}</p></div>
                     <div><span className="text-gray-400">DOB:</span> <p className="font-semibold text-gray-800 dark:text-gray-200">{pulledDataModal.local.dateOfBirth}</p></div>
@@ -3126,10 +3217,10 @@ export default function CustomerDetailPage() {
       {/* MUTUAL FUNDS API MODALS */}
       {activeFundModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
+          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
             <div className="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
               <div>
-                <h3 className="font-bold text-gray-900 dark:text-white text-base">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-base">
                   {activeFundModal === 'account' && 'Mutual Fund Account Details'}
                   {activeFundModal === 'tx' && 'Mutual Fund Account Transactions'}
                   {activeFundModal === 'statement' && 'Mutual Fund Account Statement'}
@@ -3147,7 +3238,7 @@ export default function CustomerDetailPage() {
                   setPenaltyResultModal(null);
                   setAccruedInterestModal(null);
                 }}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-bold cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 text-base font-semibold cursor-pointer"
               >
                 ✕
               </button>
@@ -3161,16 +3252,16 @@ export default function CustomerDetailPage() {
                     <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Fetching fund account details...
                   </div>
                 ) : (
-                  <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-xl space-y-3 border border-gray-200/60 dark:border-gray-700">
+                  <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-md space-y-3 border border-gray-200/60 dark:border-gray-700">
                     <div className="grid grid-cols-2 gap-3 text-xs font-sans">
-                      <div><span className="text-gray-400">Fund Account ID:</span> <p className="font-bold text-gray-900 dark:text-white font-mono">{fundDetailModal?.fund_account_id || selectedFundAccount}</p></div>
-                      <div><span className="text-gray-400">Fund Description:</span> <p className="font-bold text-gray-900 dark:text-white">{fundDetailModal?.fund_description || 'ALPHA10 DOLLAR FUND'}</p></div>
-                      <div><span className="text-gray-400">Currency:</span> <p className="font-bold text-purple-600 font-mono">{fundDetailModal?.fund_currency || 'USD'}</p></div>
-                      <div><span className="text-gray-400">Customer ID:</span> <p className="font-bold text-gray-800 dark:text-gray-200 font-mono">{fundDetailModal?.customer_id || symplusCustomerId}</p></div>
-                      <div><span className="text-gray-400">Current Value:</span> <p className="font-bold text-emerald-600 text-sm font-mono">₦{(fundDetailModal?.current_value || 0).toLocaleString()}</p></div>
-                      <div><span className="text-gray-400">Balance Quantity:</span> <p className="font-semibold text-gray-800 dark:text-gray-200 font-mono">{fundDetailModal?.balance_quantity || 0}</p></div>
-                      <div><span className="text-gray-400">Cost Price:</span> <p className="font-semibold text-gray-800 dark:text-gray-200 font-mono">₦{(fundDetailModal?.cost_price || 0).toLocaleString()}</p></div>
-                      <div><span className="text-gray-400">Gain/Loss:</span> <p className={`font-semibold font-mono ${(fundDetailModal?.gain_loss_amount || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>₦{(fundDetailModal?.gain_loss_amount || 0).toLocaleString()}</p></div>
+                      <div><span className="text-gray-400">Fund Account ID:</span> <p className="font-medium text-gray-900 dark:text-white font-mono">{fundDetailModal?.fund_account_id || selectedFundAccount || 'Not provided'}</p></div>
+                      <div><span className="text-gray-400">Fund Description:</span> <p className="font-medium text-gray-900 dark:text-white">{fundDetailModal?.fund_description || 'Not provided'}</p></div>
+                      <div><span className="text-gray-400">Currency:</span> <p className="font-medium text-purple-600 font-mono">{fundDetailModal?.fund_currency || 'Not provided'}</p></div>
+                      <div><span className="text-gray-400">Customer ID:</span> <p className="font-medium text-gray-800 dark:text-gray-200 font-mono">{fundDetailModal?.customer_id || symplusCustomerId || 'Not provided'}</p></div>
+                      <div><span className="text-gray-400">Current Value:</span> <p className="font-medium text-emerald-600 text-sm font-mono">{fundDetailModal?.current_value === undefined ? 'Not available' : `₦${formatAmount(fundDetailModal.current_value)}`}</p></div>
+                      <div><span className="text-gray-400">Balance Quantity:</span> <p className="font-medium text-gray-800 dark:text-gray-200 font-mono">{fundDetailModal?.balance_quantity ?? 'Not available'}</p></div>
+                      <div><span className="text-gray-400">Cost Price:</span> <p className="font-medium text-gray-800 dark:text-gray-200 font-mono">{fundDetailModal?.cost_price === undefined ? 'Not available' : `₦${formatAmount(fundDetailModal.cost_price)}`}</p></div>
+                      <div><span className="text-gray-400">Gain/Loss:</span> <p className={`font-medium font-mono ${(fundDetailModal?.gain_loss_amount ?? 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fundDetailModal?.gain_loss_amount === undefined ? 'Not available' : `₦${formatAmount(fundDetailModal.gain_loss_amount)}`}</p></div>
                     </div>
                   </div>
                 )
@@ -3190,12 +3281,12 @@ export default function CustomerDetailPage() {
                       </div>
                     ) : (
                       fundTxModal.map((tx: any, idx: number) => (
-                        <div key={idx} className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-xl border border-gray-200/60 dark:border-gray-700 flex justify-between items-center font-sans">
+                        <div key={idx} className="p-3 bg-gray-50 dark:bg-gray-900/60 rounded-md border border-gray-200/60 dark:border-gray-700 flex justify-between items-center font-sans">
                           <div>
-                            <p className="font-bold text-gray-900 dark:text-white">{tx.transactionType || tx.type || 'Subscription'}</p>
-                            <p className="text-[11px] text-gray-400 font-mono">{tx.transactionDate || tx.createdDate || '—'}</p>
+                            <p className="font-medium text-gray-900 dark:text-white">{tx.transactionType || tx.type || 'Not provided'}</p>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono">{tx.transactionDate || tx.createdDate || 'Not provided'}</p>
                           </div>
-                          <span className="font-mono font-bold text-emerald-600 text-sm">₦{(tx.amount || 0).toLocaleString()}</span>
+                          <span className="font-mono font-medium text-emerald-600 text-sm">{tx.amount === undefined ? 'Not available' : `₦${formatAmount(tx.amount)}`}</span>
                         </div>
                       ))
                     )}
@@ -3210,11 +3301,11 @@ export default function CustomerDetailPage() {
                     <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Generating Base64 mutual fund statement...
                   </div>
                 ) : (
-                  <div className="bg-gray-50 dark:bg-gray-900/60 p-6 rounded-xl space-y-3 border border-gray-200/60 dark:border-gray-700 text-center font-sans">
+                  <div className="bg-gray-50 dark:bg-gray-900/60 p-6 rounded-md space-y-3 border border-gray-200/60 dark:border-gray-700 text-center font-sans">
                     <FileText size={32} className="mx-auto text-emerald-600" />
-                    <h4 className="font-bold text-gray-900 dark:text-white text-sm">Account Statement Ready</h4>
+                    <h4 className="font-semibold text-gray-900 dark:text-white text-sm">Account Statement Ready</h4>
                     <p className="text-gray-400 text-xs font-mono">Statement for fund account {selectedFundAccount} retrieved from API.</p>
-                    {fundStatementModal && fundStatementModal !== 'STATEMENT_RETRIEVED' ? (
+                    {fundStatementModal ? (
                       <a
                         href={`data:application/pdf;base64,${fundStatementModal}`}
                         download={`Statement_${selectedFundAccount}.pdf`}
@@ -3222,11 +3313,7 @@ export default function CustomerDetailPage() {
                       >
                         Download PDF Statement
                       </a>
-                    ) : (
-                      <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-lg inline-block">
-                        Statement Verified (Base64 OK)
-                      </span>
-                    )}
+                    ) : <p className="text-gray-500">Statement file unavailable.</p>}
                   </div>
                 )
               )}
@@ -3234,14 +3321,14 @@ export default function CustomerDetailPage() {
               {/* Penalty Calculator View */}
               {activeFundModal === 'penalty' && (
                 <div className="space-y-4 font-sans">
-                  <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-xl space-y-3 border border-gray-200/60 dark:border-gray-700">
+                  <div className="bg-gray-50 dark:bg-gray-900/60 p-4 rounded-md space-y-3 border border-gray-200/60 dark:border-gray-700">
                     <label className="block text-gray-500 font-semibold text-xs">Redemption Amount (₦)</label>
                     <div className="flex gap-2">
                       <input
                         type="number"
                         value={penaltyAmountInput}
                         onChange={(e) => setPenaltyAmountInput(e.target.value)}
-                        placeholder="50000"
+                        placeholder="Enter amount"
                         className="w-full p-2 border border-gray-200 dark:border-gray-700 dark:bg-gray-800 rounded-lg font-mono"
                       />
                       <button
@@ -3254,11 +3341,13 @@ export default function CustomerDetailPage() {
                     </div>
                   </div>
                   {penaltyResultModal && (
-                    <div className="p-4 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200 rounded-xl border border-amber-200 dark:border-amber-800 font-mono">
+                    <div className="p-4 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200 rounded-md border border-amber-200 dark:border-amber-800 font-mono">
                       <div className="flex justify-between items-center text-xs">
                         <span>Calculated Redemption Penalty:</span>
-                        <span className="text-base font-bold text-amber-700 dark:text-amber-400">
-                          ₦{(penaltyResultModal?.penaltyAmount || penaltyResultModal?.penalty || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <span className="text-base font-semibold text-amber-700 dark:text-amber-400">
+                          {(penaltyResultModal?.penaltyAmount ?? penaltyResultModal?.penalty) === undefined
+                            ? 'Not available'
+                            : `₦${formatAmount(penaltyResultModal?.penaltyAmount ?? penaltyResultModal?.penalty)}`}
                         </span>
                       </div>
                     </div>
@@ -3273,11 +3362,13 @@ export default function CustomerDetailPage() {
                     <Loader2 size={16} className="animate-spin text-[#961A1C]" /> Fetching accrued interest...
                   </div>
                 ) : (
-                  <div className="bg-indigo-50 text-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200 p-5 rounded-xl border border-indigo-200 dark:border-indigo-800 space-y-2 text-center font-sans">
+                  <div className="bg-indigo-50 text-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200 p-5 rounded-md border border-indigo-200 dark:border-indigo-800 space-y-2 text-center font-sans">
                     <DollarSign size={28} className="mx-auto text-indigo-600" />
-                    <span className="text-xs text-indigo-500 font-bold tracking-wider">MMF Accrued Interest</span>
-                    <p className="text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono">
-                      ₦{(accruedInterestModal?.accruedInterest || accruedInterestModal?.total_accrued_interest || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    <span className="text-xs text-indigo-500 font-semibold tracking-wider">MMF Accrued Interest</span>
+                    <p className="text-2xl font-semibold text-indigo-700 dark:text-indigo-300 font-mono">
+                      {(accruedInterestModal?.accruedInterest ?? accruedInterestModal?.total_accrued_interest) === undefined
+                        ? 'Not available'
+                        : `₦${formatAmount(accruedInterestModal?.accruedInterest ?? accruedInterestModal?.total_accrued_interest)}`}
                     </p>
                   </div>
                 )
@@ -3320,75 +3411,63 @@ export default function CustomerDetailPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Fixed Return Placement</h3>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold ${
-                      (selectedFixedReturn.isClosedYesNo || '').toUpperCase() === 'YES'
-                        ? 'text-gray-600 bg-gray-100 border border-gray-200'
-                        : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                    }`}
-                  >
-                    {(selectedFixedReturn.isClosedYesNo || '').toUpperCase() === 'YES' ? 'Closed' : 'Active Lock'}
-                  </span>
+                  <h3 className="text-base font-semibold text-gray-900 dark:text-white">Fixed Return Placement</h3>
+                  {selectedFixedReturn.isClosedYesNo !== undefined && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-medium text-gray-700 bg-gray-100 border border-gray-200">
+                      {selectedFixedReturn.isClosedYesNo.toUpperCase() === 'YES' ? 'Closed' : 'Active'}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-gray-500 font-mono truncate">
-                  {selectedFixedReturn.placementId}
-                </p>
               </div>
             </div>
 
             <div className="space-y-4 font-mono">
-              <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
-                <span className="text-[11px] text-gray-400 uppercase font-sans">Current Balance Amount</span>
-                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  ₦{(selectedFixedReturn.currentBalanceAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              <div className="p-4 rounded-md bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
+                <span className="text-[11px] text-gray-500 dark:text-gray-400 font-sans">Current Balance Amount</span>
+                <p className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
+                  {selectedFixedReturn.currentBalanceAmount === undefined
+                    ? 'Not available'
+                    : `₦${formatAmount(selectedFixedReturn.currentBalanceAmount)}`}
                 </p>
                 <div className="flex items-center justify-center gap-2 mt-1.5 font-sans">
                   <span className="text-gray-500 font-semibold">{selectedFixedReturn.productDescription || selectedFixedReturn.fundDescription}</span>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
-                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
-                  <span className="text-gray-400 font-sans">Placement ID:</span>
-                  <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-gray-200">
-                    <span>{selectedFixedReturn.placementId}</span>
-                    <CopyButton text={selectedFixedReturn.placementId} label="Placement ID" />
-                  </div>
-                </div>
-
-                <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
-                  <span className="text-gray-400 font-sans">Product Code:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.productId || 'APIN'}</span>
-                </div>
-
+              <div className="p-3.5 rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Original Investment:</span>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
-                    ₦{(selectedFixedReturn.investmentAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    {selectedFixedReturn.investmentAmount === undefined
+                      ? 'Not available'
+                      : `₦${formatAmount(selectedFixedReturn.investmentAmount)}`}
                   </span>
                 </div>
 
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Accrued Interest:</span>
                   <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                    +₦{(selectedFixedReturn.accruedInterestAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    {selectedFixedReturn.accruedInterestAmount === undefined
+                      ? 'Not available'
+                      : `₦${formatAmount(selectedFixedReturn.accruedInterestAmount)}`}
                   </span>
                 </div>
 
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Tenor:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.tenorDays || 90} Days</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">
+                    {selectedFixedReturn.tenorDays === undefined ? 'Not provided' : `${selectedFixedReturn.tenorDays} Days`}
+                  </span>
                 </div>
 
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Maturity Date:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.maturityDate || '2027-01-19'}</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.maturityDate || 'Not provided'}</span>
                 </div>
 
                 <div className="flex justify-between items-center py-1">
                   <span className="text-gray-400 font-sans">Customer ID:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.customerId || symplusCustomerId}</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedFixedReturn.customerId || symplusCustomerId || 'Not provided'}</span>
                 </div>
               </div>
             </div>
@@ -3413,50 +3492,52 @@ export default function CustomerDetailPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Bond Holding Details</h3>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
-                    {selectedBond.status || 'Active'}
-                  </span>
+                  <h3 className="text-base font-semibold text-gray-900 dark:text-white">Bond Holding Details</h3>
+                  {selectedBond.status && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-medium text-gray-700 bg-gray-100 border border-gray-200">
+                      {selectedBond.status}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-gray-500 font-mono truncate">
-                  Order: {selectedBond.orderNumber || '—'}
+                  Order: {selectedBond.orderNumber || 'Not provided'}
                 </p>
               </div>
             </div>
 
             <div className="space-y-4 font-mono">
-              <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
-                <span className="text-[11px] text-gray-400 uppercase font-sans">Face Value / Nominal</span>
-                <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">
-                  ₦{(selectedBond.faceValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              <div className="p-4 rounded-md bg-gray-50 dark:bg-gray-900 text-center border border-gray-100 dark:border-gray-800">
+                <span className="text-[11px] text-gray-500 dark:text-gray-400 font-sans">Face Value / Nominal</span>
+                <p className="text-2xl font-semibold text-purple-600 dark:text-purple-400 mt-1">
+                  {selectedBond.faceValue === undefined ? 'Not available' : `₦${formatAmount(selectedBond.faceValue)}`}
                 </p>
                 <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 mt-1 font-sans">
-                  {selectedBond.bondName || selectedBond.name || 'FGN Bond'}
+                  {selectedBond.bondName || selectedBond.name || 'Not provided'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
+              <div className="p-3.5 rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-2.5 text-xs">
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Order Number:</span>
                   <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-gray-200">
-                    <span>{selectedBond.orderNumber || '—'}</span>
+                    <span>{selectedBond.orderNumber || 'Not provided'}</span>
                     <CopyButton text={selectedBond.orderNumber} label="Order Number" />
                   </div>
                 </div>
 
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Instrument Code:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.bondCode || selectedBond.code || 'BND-FGN'}</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.bondCode || selectedBond.code || 'Not provided'}</span>
                 </div>
 
                 <div className="flex justify-between items-center py-1 border-b border-gray-100 dark:border-gray-700/60">
                   <span className="text-gray-400 font-sans">Coupon Rate:</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedBond.couponRate ? `${selectedBond.couponRate}% p.a.` : '—'}</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedBond.couponRate === undefined ? 'Not provided' : `${selectedBond.couponRate}% p.a.`}</span>
                 </div>
 
                 <div className="flex justify-between items-center py-1">
                   <span className="text-gray-400 font-sans">Maturity Date:</span>
-                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.maturityDate || '—'}</span>
+                  <span className="font-semibold text-gray-800 dark:text-gray-200">{selectedBond.maturityDate || 'Not provided'}</span>
                 </div>
               </div>
             </div>
@@ -3479,8 +3560,8 @@ export default function CustomerDetailPage() {
               <Plus size={20} className="text-[#961A1C]" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white">Create Cash Account</h3>
-              <p className="text-xs text-gray-400 font-mono">POST /api/retail/users/{userId.slice(0, 8)}.../cash-accounts</p>
+              <h3 className="text-base font-semibold text-gray-900 dark:text-white">Create Cash Account</h3>
+              <p className="text-xs text-gray-400">Open a new local cash account for this customer.</p>
             </div>
           </div>
 

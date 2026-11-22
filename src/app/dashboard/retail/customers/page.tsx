@@ -124,6 +124,55 @@ export default function CustomersPage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const confirmCustomerAction = (action: string, customer: RetailUser) => {
+    const fullName = `${customer.firstName || ''} ${customer.lastName || ''}`.trim() || 'this customer';
+    const actionDetails: Record<string, { title: string; message: string; confirmText: string; danger?: boolean }> = {
+      suspend: {
+        title: 'Suspend customer account',
+        message: `Suspend access for ${fullName}? They will no longer be able to sign in.`,
+        confirmText: 'Suspend account',
+        danger: true,
+      },
+      activate: {
+        title: 'Activate customer account',
+        message: `Restore account access for ${fullName}?`,
+        confirmText: 'Activate account',
+      },
+      block: {
+        title: 'Change customer block status',
+        message: `Change the block status for ${fullName}?`,
+        confirmText: 'Continue',
+        danger: true,
+      },
+      unlock: {
+        title: 'Clear failed login attempts',
+        message: `Clear failed login attempts for ${fullName}?`,
+        confirmText: 'Clear attempts',
+      },
+      'reset-pin': {
+        title: 'Reset customer PIN',
+        message: `Send a PIN reset instruction to ${fullName}?`,
+        confirmText: 'Send PIN reset',
+      },
+      'reset-password': {
+        title: 'Reset customer password',
+        message: `Send a password reset instruction to ${customer.email || fullName}?`,
+        confirmText: 'Send reset instruction',
+      },
+    };
+    const details = actionDetails[action];
+    if (!details) return;
+
+    Modal.confirm({
+      title: details.title,
+      content: details.message,
+      okText: details.confirmText,
+      cancelText: 'Cancel',
+      okButtonProps: { danger: details.danger },
+      onOk: () => handleAction(action, customer),
+    });
+  };
+
   const handleAction = async (action: string, customer: RetailUser) => {
     if (!customer.id) return;
     try {
@@ -185,7 +234,7 @@ export default function CustomersPage() {
       key: 'suspend-toggle',
       label: (
         <span
-          onClick={() => handleAction(c.status === 'Suspended' ? 'activate' : 'suspend', c)}
+          onClick={() => confirmCustomerAction(c.status === 'Suspended' ? 'activate' : 'suspend', c)}
           className={`flex items-center gap-2 text-xs font-semibold py-0.5 cursor-pointer ${c.status === 'Suspended' ? 'text-green-600' : 'text-red-600'}`}
         >
           {c.status === 'Suspended' ? <UserCheck size={14} /> : <UserX size={14} />}
@@ -196,7 +245,7 @@ export default function CustomersPage() {
     {
       key: 'block-toggle',
       label: (
-        <span onClick={() => handleAction('block', c)} className="flex items-center gap-2 text-xs font-medium text-amber-600 py-0.5 cursor-pointer">
+        <span onClick={() => confirmCustomerAction('block', c)} className="flex items-center gap-2 text-xs font-medium text-amber-600 py-0.5 cursor-pointer">
           <Lock size={14} /> Toggle Block Status
         </span>
       ),
@@ -204,8 +253,8 @@ export default function CustomersPage() {
     {
       key: 'unlock-login',
       label: (
-        <span onClick={() => handleAction('unlock', c)} className="flex items-center gap-2 text-xs font-medium text-blue-600 py-0.5 cursor-pointer">
-          <Unlock size={14} /> Clear Failed Logins ({c.loginAttempts || 0})
+        <span onClick={() => confirmCustomerAction('unlock', c)} className="flex items-center gap-2 text-xs font-medium text-blue-600 py-0.5 cursor-pointer">
+          <Unlock size={14} /> Clear Failed Logins ({c.loginAttempts ?? 'Not available'})
         </span>
       ),
     },
@@ -213,7 +262,7 @@ export default function CustomersPage() {
     {
       key: 'reset-pin',
       label: (
-        <span onClick={() => handleAction('reset-pin', c)} className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 py-0.5 cursor-pointer">
+        <span onClick={() => confirmCustomerAction('reset-pin', c)} className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 py-0.5 cursor-pointer">
           <KeyRound size={14} /> Reset PIN
         </span>
       ),
@@ -221,7 +270,7 @@ export default function CustomersPage() {
     {
       key: 'reset-password',
       label: (
-        <span onClick={() => handleAction('reset-password', c)} className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 py-0.5 cursor-pointer">
+        <span onClick={() => confirmCustomerAction('reset-password', c)} className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 py-0.5 cursor-pointer">
           <ShieldAlert size={14} /> Reset Password
         </span>
       ),
@@ -403,14 +452,17 @@ export default function CustomersPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+              <table className="platform-table w-full text-left text-xs border-collapse">
+                <thead className="text-[11px] font-medium text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 tracking-wide">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
                       #
                     </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[240px]">
-                      Customer Profile
+                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[220px]">
+                      Customer
+                    </th>
+                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[220px]">
+                      Email
                     </th>
                     <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       BVN / Phone
@@ -443,14 +495,14 @@ export default function CustomersPage() {
                       [c.addressCity, c.addressState].filter(Boolean).join(', ') ||
                       c.addressCountry ||
                       c.addressStreet ||
-                      'Nigeria';
+                      'Not provided';
                     const formattedDate = c.createdAt
                       ? new Date(c.createdAt).toLocaleDateString('en-GB', {
                           day: '2-digit',
                           month: 'short',
                           year: 'numeric',
                         })
-                      : '—';
+                      : 'Not provided';
 
                     return (
                       <tr
@@ -463,7 +515,7 @@ export default function CustomersPage() {
                         </td>
 
                         {/* Customer Avatar & Name */}
-                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[240px]">
+                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[220px]">
                           {(() => {
                             const statusStyle = getCustomerStatusStyle(c.status);
                             return (
@@ -487,36 +539,59 @@ export default function CustomersPage() {
                                   <div className="flex items-center gap-1.5">
                                     <button
                                       onClick={() => setViewCustomer(c)}
-                                      className="font-semibold text-xs text-gray-900 dark:text-white truncate block hover:text-[#961A1C] dark:hover:text-red-400 transition-colors cursor-pointer text-left"
+                                      className="font-medium text-xs text-gray-900 dark:text-white truncate block hover:text-[#961A1C] dark:hover:text-red-400 transition-colors cursor-pointer text-left"
                                       title={`Preview ${fullName}`}
                                     >
                                       {fullName}
                                     </button>
-                                    {c.username && (
-                                      <span className="text-[10px] text-gray-400 font-mono">
-                                        (@{c.username})
-                                      </span>
-                                    )}
                                   </div>
-                                  <p className="text-[11px] text-gray-400 truncate">{c.email || '—'}</p>
+                                  <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                                    {c.username ? `@${c.username}` : 'Username not provided'}
+                                  </p>
                                 </div>
                               </div>
                             );
                           })()}
                         </td>
 
+                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[220px]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs text-gray-700 dark:text-gray-300 truncate">
+                              {c.email || 'Not provided'}
+                            </span>
+                            {c.email && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(c.email!);
+                                    showToast('Email copied.');
+                                  } catch {
+                                    showToast('Could not copy email to clipboard.');
+                                  }
+                                }}
+                                className="shrink-0 p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded border border-transparent hover:border-gray-200 dark:hover:border-gray-700 transition cursor-pointer"
+                                title="Copy email"
+                                aria-label={`Copy email for ${c.firstName || 'customer'}`}
+                              >
+                                <Copy size={12} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+
                         {/* BVN / Phone */}
                         <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                          <p className="font-mono font-semibold text-gray-900 dark:text-white text-xs">
-                            {c.bvn ? `BVN: ${maskBvn(c.bvn)}` : '—'}
+                          <p className="font-mono font-medium text-gray-900 dark:text-white text-xs">
+                            {c.bvn ? `BVN: ${maskBvn(c.bvn)}` : 'Not linked'}
                           </p>
-                          <p className="text-[11px] text-gray-400 font-mono mt-0.5">{c.phoneNumber || '—'}</p>
+                          <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono mt-0.5">{c.phoneNumber || 'Not provided'}</p>
                         </td>
 
                         {/* Location & Referral */}
                         <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap text-xs">
                           <div
-                            className="flex items-center gap-1 text-gray-700 dark:text-gray-300 font-medium truncate max-w-[150px]"
+                            className="flex items-center gap-1 text-gray-700 dark:text-gray-300 font-normal truncate max-w-[150px]"
                             title={locationStr}
                           >
                             <MapPin size={12} className="text-gray-400 shrink-0" />
@@ -524,10 +599,10 @@ export default function CustomersPage() {
                           </div>
                           {c.referralCode ? (
                             <div className="text-[11px] font-mono text-[#961A1C] font-semibold mt-0.5">
-                              Ref: {c.referralCode}
+                              Referral: {c.referralCode}
                             </div>
                           ) : (
-                            <div className="text-[11px] text-gray-400 font-mono">No referral</div>
+                            <div className="text-[11px] text-gray-500 dark:text-gray-400">No referral code</div>
                           )}
                         </td>
 
@@ -550,7 +625,11 @@ export default function CustomersPage() {
                                 Bio Tx
                               </span>
                             )}
-                            {(c.loginAttempts || 0) > 0 ? (
+                            {c.loginAttempts === undefined ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                                Not available
+                              </span>
+                            ) : c.loginAttempts > 0 ? (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800">
                                 {c.loginAttempts} Failed
                               </span>
@@ -592,9 +671,9 @@ export default function CustomersPage() {
                             c.status !== 'Pending' &&
                             c.status !== 'Suspended' &&
                             c.status !== 'Dormant' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                {c.status || 'Active'}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                              <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                              {c.status || 'Not provided'}
                               </span>
                             )}
                         </td>
@@ -613,7 +692,7 @@ export default function CustomersPage() {
                             {/* View Details Button requested by user */}
                             <button
                               onClick={() => setViewCustomer(c)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-[#961A1C] hover:text-white dark:hover:bg-[#961A1C] dark:hover:text-white rounded transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#961A1C] dark:text-red-300 bg-white dark:bg-gray-900 border border-[#961A1C]/30 hover:bg-[#961A1C] hover:text-white dark:hover:bg-[#961A1C] dark:hover:text-white rounded-md transition cursor-pointer"
                               title="View Details in Drawer"
                             >
                               <Eye size={12} />
@@ -715,7 +794,7 @@ function CustomerDetailsDrawer({
   const locationStr =
     [customer.addressStreet, customer.addressCity, customer.addressState, customer.addressCountry]
       .filter(Boolean)
-      .join(', ') || 'Nigeria';
+      .join(', ') || 'Not provided';
 
   const copyText = (text: string, field: string) => {
     if (!text) return;
@@ -732,21 +811,7 @@ function CustomerDetailsDrawer({
       destroyOnClose
       className="dark:bg-gray-900 font-sans"
       title={
-        <div className="flex items-center justify-between w-full pr-4 text-gray-900 dark:text-white">
-          <div className="flex items-center gap-2">
-            <User size={18} className="text-[#961A1C]" />
-            <h3 className="text-sm font-semibold">Customer Details Preview</h3>
-          </div>
-          <span
-            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
-              isActive
-                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800'
-            }`}
-          >
-            {customer.status || 'Active'}
-          </span>
-        </div>
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Retail Customer</h3>
       }
     >
       <div className="space-y-5 text-xs font-sans text-gray-900 dark:text-gray-100">
@@ -772,7 +837,7 @@ function CustomerDetailsDrawer({
                   )}
                   <span
                     className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${drawerStatusStyle.dot}`}
-                    title={`Status: ${customer.status || 'Active'}`}
+                    title={`Status: ${customer.status || 'Not provided'}`}
                   />
                 </div>
                 <div className="min-w-0">
@@ -785,8 +850,14 @@ function CustomerDetailsDrawer({
                     </span>
                   )}
                   <div className="flex items-center gap-1.5 mt-1.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                      Retail Customer
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                          : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700'
+                      }`}
+                    >
+                      {customer.status || 'Status not provided'}
                     </span>
                   </div>
                 </div>
@@ -805,19 +876,19 @@ function CustomerDetailsDrawer({
 
         {/* Contact & Identification Section (No Card, No Icons, Light Gray Label on Top, Dark Value Below) */}
         <div className="pb-5 border-b border-gray-200 dark:border-gray-800 space-y-3">
-          <h5 className="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wider font-mono">
+          <h5 className="text-xs font-semibold text-gray-900 dark:text-white">
             Contact & Identification
           </h5>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6">
             {/* Email Address */}
             <div className="min-w-0">
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Email Address
               </span>
               <div className="flex items-center justify-between gap-1 mt-0.5">
                 <span className="text-sm font-semibold text-gray-900 dark:text-white font-mono truncate">
-                  {customer.email || '—'}
+                  {customer.email || 'Not provided'}
                 </span>
                 {customer.email && (
                   <button
@@ -833,12 +904,12 @@ function CustomerDetailsDrawer({
 
             {/* Phone Number */}
             <div className="min-w-0">
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Phone Number
               </span>
               <div className="flex items-center justify-between gap-1 mt-0.5">
                 <span className="text-sm font-semibold text-gray-900 dark:text-white font-mono">
-                  {customer.phoneNumber || '—'}
+                  {customer.phoneNumber || 'Not provided'}
                 </span>
                 {customer.phoneNumber && (
                   <button
@@ -854,7 +925,7 @@ function CustomerDetailsDrawer({
 
             {/* BVN */}
             <div className="min-w-0">
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Bank Verification Number (BVN)
               </span>
               <div className="flex items-center justify-between gap-1 mt-0.5">
@@ -866,12 +937,12 @@ function CustomerDetailsDrawer({
 
             {/* Customer ID */}
             <div className="min-w-0">
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Customer ID
               </span>
               <div className="flex items-center justify-between gap-1 mt-0.5">
                 <span className="text-sm font-semibold text-gray-900 dark:text-white font-mono truncate">
-                  {customer.id || '—'}
+                  {customer.id || 'Not provided'}
                 </span>
                 {customer.id && (
                   <button
@@ -889,14 +960,14 @@ function CustomerDetailsDrawer({
 
         {/* Security & Compliance Section (No Card, No Icons, Light Gray Label on Top, Dark Value Below) */}
         <div className="pb-5 border-b border-gray-200 dark:border-gray-800 space-y-3">
-          <h5 className="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wider font-mono">
+          <h5 className="text-xs font-semibold text-gray-900 dark:text-white">
             Security & Compliance
           </h5>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6">
             {/* Biometric Login */}
             <div>
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Biometric Login
               </span>
               <span
@@ -910,7 +981,7 @@ function CustomerDetailsDrawer({
 
             {/* Biometric Tx */}
             <div>
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Biometric Transactions
               </span>
               <span
@@ -924,7 +995,7 @@ function CustomerDetailsDrawer({
 
             {/* Failed Login Attempts */}
             <div>
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Failed Login Attempts
               </span>
               <span
@@ -932,23 +1003,23 @@ function CustomerDetailsDrawer({
                   (customer.loginAttempts || 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'
                 }`}
               >
-                {customer.loginAttempts || 0} attempts
+                {customer.loginAttempts === undefined ? 'Not available' : `${customer.loginAttempts} attempts`}
               </span>
             </div>
 
             {/* Referral Code */}
             <div>
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Referral Code
               </span>
               <span className="text-sm font-semibold text-gray-900 dark:text-white block mt-0.5 font-mono">
-                {customer.referralCode || 'None'}
+                {customer.referralCode || 'No referral code'}
               </span>
             </div>
 
             {/* Registered Address */}
             <div className="sm:col-span-2">
-              <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide block">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">
                 Registered Address
               </span>
               <span className="text-sm font-semibold text-gray-900 dark:text-white block mt-0.5">
@@ -960,7 +1031,7 @@ function CustomerDetailsDrawer({
 
         {/* Quick Administrative Actions (No Card, with in-drawer confirmation modals) */}
         <div className="pt-2 space-y-3">
-          <h5 className="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wider font-mono">
+          <h5 className="text-xs font-semibold text-gray-900 dark:text-white">
             Quick Actions
           </h5>
 
@@ -985,7 +1056,7 @@ function CustomerDetailsDrawer({
                   });
                 }
               }}
-              className={`p-2.5 rounded-lg text-xs font-semibold transition cursor-pointer border flex items-center justify-center text-center ${
+              className={`p-2.5 rounded-md text-xs font-medium transition cursor-pointer border flex items-center justify-center text-center ${
                 customer.status === 'Suspended'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800 hover:bg-emerald-100'
                   : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:border-red-800 hover:bg-red-100'
@@ -1004,7 +1075,7 @@ function CustomerDetailsDrawer({
                   isDanger: false,
                 })
               }
-              className="p-2.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800 hover:bg-blue-100 transition cursor-pointer flex items-center justify-center text-center"
+              className="p-2.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800 hover:bg-blue-100 transition cursor-pointer flex items-center justify-center text-center"
             >
               Clear Failed Logins
             </button>
@@ -1019,7 +1090,7 @@ function CustomerDetailsDrawer({
                   isDanger: false,
                 })
               }
-              className="p-2.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-800 border border-gray-200 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 hover:bg-gray-200 transition cursor-pointer flex items-center justify-center text-center"
+              className="p-2.5 rounded-md text-xs font-medium bg-white text-gray-800 border border-gray-300 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition cursor-pointer flex items-center justify-center text-center"
             >
               Reset PIN
             </button>
@@ -1034,7 +1105,7 @@ function CustomerDetailsDrawer({
                   isDanger: false,
                 })
               }
-              className="p-2.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-800 border border-gray-200 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 hover:bg-gray-200 transition cursor-pointer flex items-center justify-center text-center"
+              className="p-2.5 rounded-md text-xs font-medium bg-white text-gray-800 border border-gray-300 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition cursor-pointer flex items-center justify-center text-center"
             >
               Reset Password
             </button>

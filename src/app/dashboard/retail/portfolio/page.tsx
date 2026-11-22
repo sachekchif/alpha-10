@@ -249,7 +249,7 @@ function CategoriesTab() {
             <button onClick={openCreate} className="text-xs text-[#961A1C] font-semibold hover:underline mt-1">Create first category</button>
           </div>
         ) : (
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="platform-table w-full text-left text-xs border-collapse">
             <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500 uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">S/N</th>
@@ -570,7 +570,7 @@ function DurationsTab() {
             <button onClick={openCreate} className="text-xs text-[#961A1C] font-semibold hover:underline mt-1">Create first duration</button>
           </div>
         ) : (
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="platform-table w-full text-left text-xs border-collapse">
             <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500 uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">S/N</th>

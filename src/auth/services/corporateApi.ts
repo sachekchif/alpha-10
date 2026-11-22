@@ -122,7 +122,7 @@ export const corporateApi = createApi({
     baseUrl: getBaseUrl(),
     prepareHeaders: (headers) => {
       if (typeof window !== 'undefined') {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('alpha10_token') || sessionStorage.getItem('alpha10_token');
         if (token) {
           headers.set('Authorization', `Bearer ${token}`);
         }

@@ -42,7 +42,6 @@ export const authApi = createApi({
           password: credentials.password,
         },
       }),
-      // Fallback for live demo testing if backend is offline
       transformResponse: (response: LoginResponse) => response,
       async onQueryStarted(arg, { queryFulfilled }) {
         try {
@@ -50,7 +49,7 @@ export const authApi = createApi({
         } catch (err: unknown) {
           const fetchErr = err as { error?: { status?: string } };
           if (fetchErr?.error?.status === 'FETCH_ERROR') {
-            console.warn('[authApi] Backend API unreachable, operating in mock fallback mode for development.');
+            console.warn('[authApi] Backend API is unreachable.');
           }
         }
       },

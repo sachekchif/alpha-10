@@ -50,7 +50,6 @@ const GLOSSARY_SKELETON_COLS: TableSkeletonCol[] = [
   { type: 'number', align: 'center', width: 'w-6' },
   { type: 'avatar', width: 'w-28' },
   { type: 'text', width: 'w-72' },
-  { type: 'number', align: 'center', width: 'w-10' },
   { type: 'badge', align: 'center', width: 'w-14' },
   { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
 ];
@@ -117,11 +116,12 @@ function GlossaryManagementContent() {
 
   // Handlers
   const handleOpenCreate = () => {
+    const maxOrder = glossaryTerms.reduce((max, t) => Math.max(max, t.displayOrder ?? 0), 0);
     setSelectedTerm(null);
     setForm({
       term: '',
       definition: '',
-      displayOrder: (glossaryTerms.length || 0) + 1,
+      displayOrder: maxOrder + 1,
       isActive: true,
     });
     setFormErrors({});
@@ -315,7 +315,7 @@ function GlossaryManagementContent() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="platform-table w-full text-left text-xs border-collapse">
                 <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
@@ -326,9 +326,6 @@ function GlossaryManagementContent() {
                     </th>
                     <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">
                       Definition &amp; Explanation
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Display Order
                     </th>
                     <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
                       Status
@@ -343,7 +340,7 @@ function GlossaryManagementContent() {
                     <TableSkeletonRows rows={7} columns={GLOSSARY_SKELETON_COLS} />
                   ) : filteredTerms.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center">
+                      <td colSpan={5} className="p-8 text-center">
                         <BookMarked className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">No glossary terms found</h4>
                         <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
@@ -462,21 +459,6 @@ function GlossaryManagementContent() {
               {formErrors.definition && (
                 <p className="text-xs text-red-500 mt-1">{formErrors.definition}</p>
               )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                Display Order
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: parseInt(e.target.value) || 1 })
-                }
-                className="w-32 px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-xs font-mono text-gray-900 dark:text-white"
-              />
             </div>
 
             <div className="p-3 rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40">
@@ -622,11 +604,6 @@ function GlossaryRow({
         </p>
       </td>
 
-      {/* Display Order */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">
-        {term.displayOrder ?? 1}
-      </td>
-
       {/* Status */}
       <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
         <span
@@ -756,16 +733,13 @@ function GlossaryDetailsDrawer({
             </div>
 
             {/* Meta Tags */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-                Display Order: #{term.displayOrder ?? 1}
-              </span>
-              {term.createdAt && (
+            {term.createdAt && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-[11px] font-mono text-gray-400">
                   Added: {new Date(term.createdAt).toLocaleDateString()}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Definition Box */}
             <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-gray-800">

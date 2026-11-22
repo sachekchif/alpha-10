@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Modal, Drawer, Select, Switch } from 'antd';
 import {
   ArrowLeft, Pencil, Trash2, X, Loader2, AlertCircle,
-  Check, Wifi, Play, Plus, Upload,
+  Check, Wifi, Plus,
 } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
@@ -65,7 +65,6 @@ function InvestmentEducationDetailContent() {
   const [form, setForm] = useState<(CreateInvestmentEducationRequest & { category?: string; tags?: string }) | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [steps, setSteps] = useState<string[]>([]);
-  const [coverImage, setCoverImage] = useState<string | null>(null);
   const [isConfirmDelete, setIsConfirmDelete] = useState(false);
 
   const { data, isLoading, isError, refetch } = useGetInvestmentEducationQuery(id);
@@ -96,7 +95,6 @@ function InvestmentEducationDetailContent() {
       tags: 'Intermediate',
     });
     setSteps(rawSteps.length > 0 ? rawSteps : ['Choose a fund that matches your goals.']);
-    setCoverImage(null);
     setFormErrors({});
     setIsEditing(true);
   }
@@ -416,48 +414,6 @@ function InvestmentEducationDetailContent() {
           <form onSubmit={handleUpdate} className="flex flex-col h-full">
 
             <div className="flex-1 overflow-y-auto space-y-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-              {/* Top Cover Image Uploading & Preview Area (App structure) */}
-              <div className="relative w-full h-48 bg-gray-900 rounded-2xl overflow-hidden border border-gray-800 flex flex-col items-center justify-center group">
-                {coverImage ? (
-                  <>
-                    <img src={coverImage} alt="Cover Preview" className="w-full h-full object-cover opacity-85" />
-                    <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg transform group-hover:scale-110 transition">
-                        <Play size={20} className="ml-1 fill-white" />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setCoverImage(null)}
-                      className="absolute top-3 right-3 p-1.5 rounded-full bg-black/60 text-white hover:bg-black transition"
-                    >
-                      <X size={14} />
-                    </button>
-                  </>
-                ) : (
-                  <label className="flex flex-col items-center justify-center cursor-pointer w-full h-full p-4 hover:bg-gray-800/60 transition text-gray-400">
-                    <div className="w-12 h-12 rounded-full bg-red-600/20 text-[#961A1C] flex items-center justify-center mb-2">
-                      <Play size={20} className="ml-1 fill-[#961A1C]" />
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-200">
-                      <Upload size={14} /> Click or drop cover media thumbnail
-                    </div>
-                    <p className="text-[10px] text-gray-400 mt-1">App thumbnail preview placeholder (UI Only)</p>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setCoverImage(URL.createObjectURL(file));
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-
               {/* Tag Badge Display & Dropdown */}
               <div className="flex items-center justify-between gap-3">
                 <div className="inline-flex items-center px-3 py-1 rounded-md text-xs font-bold border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 bg-red-50/50 dark:bg-red-950/30">

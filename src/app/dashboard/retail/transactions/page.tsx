@@ -48,7 +48,7 @@ function getErrorMessage(error: unknown): string {
   return 'The request failed. Please try again.';
 }
 
-function formatAmount(amount?: number): string {
+function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
   return new Intl.NumberFormat('en-NG', {
     style: 'currency',
@@ -57,13 +57,13 @@ function formatAmount(amount?: number): string {
   }).format(amount);
 }
 
-function formatDate(value?: string): string {
+function formatDate(value?: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
-function statusClass(status?: string): string {
+function statusClass(status?: string | null): string {
   switch (status?.toLowerCase()) {
     case 'successful':
       return 'bg-emerald-50 text-emerald-700';
@@ -74,6 +74,12 @@ function statusClass(status?: string): string {
     default:
       return 'bg-gray-100 text-gray-700';
   }
+}
+
+function getSenderName(transfer?: Transfer | null): string {
+  if (!transfer) return '—';
+  const customerName = [transfer.customer?.firstName, transfer.customer?.lastName].filter(Boolean).join(' ');
+  return transfer.senderName || customerName || transfer.customer?.username || transfer.customer?.email || transfer.userId || '—';
 }
 
 export default function RetailTransactionsPage() {
@@ -100,16 +106,20 @@ export default function RetailTransactionsPage() {
     to: toApiDate(appliedFilters.to, true),
   });
   const [queryStatus, { isLoading: isQueryingStatus }] = useQueryTransferStatusMutation();
+  const responseData = query.data?.data;
 
   const transfers = useMemo(() => {
-    const data = query.data?.data;
-    if (Array.isArray(data?.items)) return data.items;
-    if (Array.isArray(data?.data)) return data.data;
+    if (Array.isArray(responseData?.transfers)) return responseData.transfers;
+    if (Array.isArray(responseData?.items)) return responseData.items;
+    if (Array.isArray(responseData?.data)) return responseData.data;
     return [];
-  }, [query.data]);
+  }, [responseData]);
 
-  const totalCount = query.data?.data?.totalCount ?? query.data?.totalCount ?? transfers.length;
-  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const totalCount = responseData?.totalCount ?? query.data?.totalCount ?? transfers.length;
+  const currentPage = responseData?.page ?? page;
+  const responsePageSize = responseData?.pageSize ?? PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(totalCount / responsePageSize));
+  const detailTransfer = transferDetails.data?.data ?? selectedTransfer;
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -221,13 +231,13 @@ export default function RetailTransactionsPage() {
         ) : (
           <>
             <div className="admin-table-wrap">
-              <table className="admin-table">
+              <table className="platform-table admin-table">
                 <thead>
                   <tr>
                     <th>Reference</th>
                     <th>Sender</th>
                     <th>Beneficiary</th>
-                    <th>Bank</th>
+                    <th>Bank / code</th>
                     <th>Amount</th>
                     <th>Status</th>
                     <th>Date</th>
@@ -255,22 +265,32 @@ export default function RetailTransactionsPage() {
                     transfers.map((transfer) => (
                       <tr key={transfer.id}>
                         <td>
-                          <span className="font-medium">{transfer.transactionRef || transfer.ubaReference || transfer.id || '—'}</span>
+                          <span className="font-medium">
+                            {transfer.transactionRef || transfer.ubaReference || transfer.referenceNumber || transfer.paymentReference || transfer.id || '—'}
+                          </span>
                           {transfer.ubaReference && transfer.transactionRef && (
                             <span className="mt-1 block text-xs text-gray-500">UBA: {transfer.ubaReference}</span>
                           )}
                         </td>
-                        <td>{transfer.senderName || transfer.userId || '—'}</td>
+                        <td>{getSenderName(transfer)}</td>
                         <td>
-                          <span className="block">{transfer.beneficiaryAccountName || '—'}</span>
-                          <span className="text-xs text-gray-500">{transfer.beneficiaryAccountNumber || ''}</span>
+                          <span className="block">{transfer.destinationAccountName || transfer.beneficiaryAccountName || '—'}</span>
+                          <span className="text-xs text-gray-500">{transfer.destinationAccount || transfer.beneficiaryAccountNumber || ''}</span>
                         </td>
-                        <td>{transfer.beneficiaryBankName || '—'}</td>
-                        <td className="font-medium tabular-nums">{formatAmount(transfer.amount)}</td>
+                        <td>{transfer.beneficiaryBankName || transfer.destinationBankCode || transfer.beneficiaryBankCode || '—'}</td>
+                        <td className="font-medium tabular-nums">{formatAmount(transfer.transferAmount ?? transfer.amount)}</td>
                         <td>
                           <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(transfer.status)}`}>
                             {transfer.status || 'Unknown'}
                           </span>
+                          {(transfer.responseCode || transfer.responseMessage) && (
+                            <span
+                              className="mt-1 block max-w-[240px] truncate text-xs text-gray-500"
+                              title={[transfer.responseCode, transfer.responseMessage].filter(Boolean).join(': ')}
+                            >
+                              {[transfer.responseCode && `Code ${transfer.responseCode}`, transfer.responseMessage].filter(Boolean).join(': ')}
+                            </span>
+                          )}
                         </td>
                         <td className="whitespace-nowrap text-gray-600">{formatDate(transfer.createdAt)}</td>
                         <td>
@@ -305,7 +325,7 @@ export default function RetailTransactionsPage() {
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 text-sm text-gray-600">
               <span>
-                {totalCount === 0 ? 'No records' : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, totalCount)} of ${totalCount}`}
+                {totalCount === 0 ? 'No records' : `Showing ${(currentPage - 1) * responsePageSize + 1}–${Math.min(currentPage * responsePageSize, totalCount)} of ${totalCount}`}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -316,7 +336,7 @@ export default function RetailTransactionsPage() {
                 >
                   Previous
                 </button>
-                <span aria-live="polite">Page {page} of {pageCount}</span>
+                <span aria-live="polite">Page {currentPage} of {pageCount}</span>
                 <button
                   type="button"
                   className="admin-button"
@@ -343,22 +363,30 @@ export default function RetailTransactionsPage() {
           </div>
         ) : transferDetails.isLoading ? (
           <p className="py-6 text-sm text-gray-500" role="status">Loading transfer details…</p>
-        ) : selectedTransfer && (
+        ) : selectedTransfer && detailTransfer && (
           <dl className="grid grid-cols-1 gap-4 py-3 sm:grid-cols-2">
-            <Detail label="Transaction reference" value={transferDetails.data?.data?.transactionRef || selectedTransfer.transactionRef} />
-            <Detail label="UBA reference" value={transferDetails.data?.data?.ubaReference || selectedTransfer.ubaReference} />
-            <Detail label="Sender" value={transferDetails.data?.data?.senderName || selectedTransfer.senderName || selectedTransfer.userId} />
-            <Detail label="Beneficiary" value={transferDetails.data?.data?.beneficiaryAccountName || selectedTransfer.beneficiaryAccountName} />
-            <Detail label="Account number" value={transferDetails.data?.data?.beneficiaryAccountNumber || selectedTransfer.beneficiaryAccountNumber} />
-            <Detail label="Bank" value={transferDetails.data?.data?.beneficiaryBankName || selectedTransfer.beneficiaryBankName} />
-            <Detail label="Amount" value={formatAmount(transferDetails.data?.data?.amount ?? selectedTransfer.amount)} />
-            <Detail label="Status" value={transferDetails.data?.data?.status || selectedTransfer.status} />
-            <Detail label="Created" value={formatDate(transferDetails.data?.data?.createdAt || selectedTransfer.createdAt)} />
+            <Detail label="Transaction reference" value={detailTransfer.transactionRef || detailTransfer.id} />
+            <Detail label="Sender" value={getSenderName(detailTransfer)} />
+            <Detail label="Source account" value={detailTransfer.sourceAccount} />
+            <Detail label="Beneficiary" value={detailTransfer.destinationAccountName || detailTransfer.beneficiaryAccountName} />
+            <Detail label="Destination account" value={detailTransfer.destinationAccount || detailTransfer.beneficiaryAccountNumber} />
+            <Detail label="Bank" value={detailTransfer.beneficiaryBankName} />
+            <Detail label="Bank code" value={detailTransfer.destinationBankCode || detailTransfer.beneficiaryBankCode} />
+            <Detail label="Amount" value={formatAmount(detailTransfer.transferAmount ?? detailTransfer.amount)} />
+            <Detail label="Status" value={detailTransfer.status} />
+            <Detail label="Response code" value={detailTransfer.responseCode} />
+            <Detail label="Response message" value={detailTransfer.responseMessage} />
+            <Detail label="Session ID" value={detailTransfer.sessionId} />
+            <Detail label="Reference number" value={detailTransfer.referenceNumber} />
+            <Detail label="Payment reference" value={detailTransfer.paymentReference} />
+            <Detail label="Narration" value={detailTransfer.narration} />
+            <Detail label="Created" value={formatDate(detailTransfer.createdAt)} />
+            <Detail label="Updated" value={formatDate(detailTransfer.updatedAt)} />
           </dl>
         )}
-        {selectedTransfer?.userId && (
+        {(selectedTransfer?.userId || selectedTransfer?.customer?.id) && (
           <Link
-            href={`/dashboard/retail/customers/${selectedTransfer.userId}`}
+            href={`/dashboard/retail/customers/${selectedTransfer.userId || selectedTransfer.customer?.id}`}
             className="inline-flex items-center gap-1 text-sm font-semibold text-[#961A1C] hover:underline"
           >
             Open customer profile <ExternalLink size={14} />
@@ -369,11 +397,11 @@ export default function RetailTransactionsPage() {
   );
 }
 
-function Detail({ label, value }: { label: string; value?: string | number }) {
+function Detail({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div>
       <dt className="text-xs font-medium text-gray-500">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-gray-900">{value || '—'}</dd>
+      <dd className="mt-1 break-words text-sm font-medium text-gray-900">{value === undefined || value === null || value === '' ? '—' : value}</dd>
     </div>
   );
 }

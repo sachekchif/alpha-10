@@ -14,6 +14,12 @@ import {
   useDeleteMutualFundContentMutation,
   useUpdateMutualFundAllocationsMutation,
   useUpdateMutualFundHoldingsMutation,
+  useAddMutualFundAllocationMutation,
+  useUpdateMutualFundAllocationMutation,
+  useDeleteMutualFundAllocationMutation,
+  useAddMutualFundHoldingMutation,
+  useUpdateMutualFundHoldingMutation,
+  useDeleteMutualFundHoldingMutation,
   CreateMutualFundRequest,
   AllocationItem,
   HoldingItem,
@@ -49,6 +55,12 @@ function MutualFundDetailContent() {
   const [deleteFund, { isLoading: isDeleting }] = useDeleteMutualFundContentMutation();
   const [updateAllocations, { isLoading: isSavingAlloc }] = useUpdateMutualFundAllocationsMutation();
   const [updateHoldings, { isLoading: isSavingHoldings }] = useUpdateMutualFundHoldingsMutation();
+  const [addAllocationApi] = useAddMutualFundAllocationMutation();
+  const [updateAllocationRowApi] = useUpdateMutualFundAllocationMutation();
+  const [deleteAllocationRowApi] = useDeleteMutualFundAllocationMutation();
+  const [addHoldingApi] = useAddMutualFundHoldingMutation();
+  const [updateHoldingRowApi] = useUpdateMutualFundHoldingMutation();
+  const [deleteHoldingRowApi] = useDeleteMutualFundHoldingMutation();
 
   const fund = data?.data;
 
@@ -62,14 +74,23 @@ function MutualFundDetailContent() {
   // Allocations & Holdings state
   const [allocations, setAllocations] = useState<AllocationItem[]>([]);
   const [allocDirty, setAllocDirty] = useState(false);
+  const [dirtyAllocIdxs, setDirtyAllocIdxs] = useState<Record<number, boolean>>({});
+  const [busyAllocIdx, setBusyAllocIdx] = useState<number | null>(null);
+
   const [holdings, setHoldings] = useState<HoldingItem[]>([]);
   const [holdingsDirty, setHoldingsDirty] = useState(false);
+  const [dirtyHoldingIdxs, setDirtyHoldingIdxs] = useState<Record<number, boolean>>({});
+  const [busyHoldingIdx, setBusyHoldingIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (fund) {
       const fundAny = fund as any;
       setAllocations(fundAny.allocations ?? []);
       setHoldings(fundAny.holdings ?? []);
+      setAllocDirty(false);
+      setHoldingsDirty(false);
+      setDirtyAllocIdxs({});
+      setDirtyHoldingIdxs({});
     }
   }, [fund]);
 
@@ -132,18 +153,92 @@ function MutualFundDetailContent() {
 
   // Allocations helpers
   function addAllocation() {
-    setAllocations((prev) => [...prev, { assetName: '', minPercent: 0, maxPercent: 0, colorHex: '#961A1C', displayOrder: prev.length }]);
+    setAllocations((prev) => {
+      const maxOrder = prev.reduce((max, a) => Math.max(max, a.displayOrder ?? 0), 0);
+      const next = [
+        ...prev,
+        {
+          assetName: '',
+          minPercent: 0,
+          maxPercent: 0,
+          colorHex: '#961A1C',
+          displayOrder: maxOrder + 1,
+        },
+      ];
+      setDirtyAllocIdxs((d) => ({ ...d, [next.length - 1]: true }));
+      return next;
+    });
     setAllocDirty(true);
   }
 
   function updateAllocation(idx: number, field: keyof AllocationItem, value: string | number) {
-    setAllocations((prev) => prev.map((a, i) => i === idx ? { ...a, [field]: value } : a));
+    setAllocations((prev) => prev.map((a, i) => (i === idx ? { ...a, [field]: value } : a)));
+    setDirtyAllocIdxs((d) => ({ ...d, [idx]: true }));
     setAllocDirty(true);
   }
 
-  function removeAllocation(idx: number) {
-    setAllocations((prev) => prev.filter((_, i) => i !== idx));
-    setAllocDirty(true);
+  async function saveSingleAllocation(idx: number) {
+    const row = allocations[idx];
+    if (!row) return;
+    if (!row.assetName?.trim()) {
+      toast.error('Asset name is required.', 'Validation Error');
+      return;
+    }
+    if (row.minPercent < 0 || row.maxPercent > 100 || row.minPercent > row.maxPercent) {
+      toast.error('Percentages must be between 0 and 100, and Min cannot exceed Max.', 'Validation Error');
+      return;
+    }
+    setBusyAllocIdx(idx);
+    try {
+      const body: AllocationItem = {
+        assetName: row.assetName.trim(),
+        minPercent: Number(row.minPercent) || 0,
+        maxPercent: Number(row.maxPercent) || 0,
+        colorHex: row.colorHex || '#961A1C',
+        displayOrder: Number(row.displayOrder) || idx + 1,
+      };
+      if (row.id) {
+        await updateAllocationRowApi({ id, allocationId: row.id, body }).unwrap();
+        toast.success(`Updated "${body.assetName}".`, 'Allocation Updated');
+      } else {
+        await addAllocationApi({ id, body }).unwrap();
+        toast.success(`Added "${body.assetName}".`, 'Allocation Added');
+      }
+      setDirtyAllocIdxs((d) => {
+        const copy = { ...d };
+        delete copy[idx];
+        return copy;
+      });
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.statusMessage || 'Failed to save allocation row.', 'Error');
+    } finally {
+      setBusyAllocIdx(null);
+    }
+  }
+
+  async function removeAllocation(idx: number) {
+    const row = allocations[idx];
+    if (!row) return;
+    if (row.id) {
+      setBusyAllocIdx(idx);
+      try {
+        await deleteAllocationRowApi({ id, allocationId: row.id }).unwrap();
+        toast.success(`Removed "${row.assetName || 'allocation'}".`, 'Allocation Deleted');
+        refetch();
+      } catch (err: any) {
+        toast.error(err?.data?.statusMessage || 'Failed to delete allocation.', 'Error');
+      } finally {
+        setBusyAllocIdx(null);
+      }
+    } else {
+      setAllocations((prev) => prev.filter((_, i) => i !== idx));
+      setDirtyAllocIdxs((d) => {
+        const copy = { ...d };
+        delete copy[idx];
+        return copy;
+      });
+    }
   }
 
   async function saveAllocations() {
@@ -151,6 +246,8 @@ function MutualFundDetailContent() {
       await updateAllocations({ id, items: allocations }).unwrap();
       toast.success('Allocations saved successfully.', 'Saved');
       setAllocDirty(false);
+      setDirtyAllocIdxs({});
+      refetch();
     } catch (err: any) {
       toast.error(err?.data?.statusMessage || 'Save failed.', 'Error');
     }
@@ -158,18 +255,90 @@ function MutualFundDetailContent() {
 
   // Holdings helpers
   function addHolding() {
-    setHoldings((prev) => [...prev, { holdingName: '', minPercent: 0, maxPercent: 0, displayOrder: prev.length }]);
+    setHoldings((prev) => {
+      const maxOrder = prev.reduce((max, h) => Math.max(max, h.displayOrder ?? 0), 0);
+      const next = [
+        ...prev,
+        {
+          holdingName: '',
+          minPercent: 0,
+          maxPercent: 0,
+          displayOrder: maxOrder + 1,
+        },
+      ];
+      setDirtyHoldingIdxs((d) => ({ ...d, [next.length - 1]: true }));
+      return next;
+    });
     setHoldingsDirty(true);
   }
 
   function updateHolding(idx: number, field: keyof HoldingItem, value: string | number) {
-    setHoldings((prev) => prev.map((h, i) => i === idx ? { ...h, [field]: value } : h));
+    setHoldings((prev) => prev.map((h, i) => (i === idx ? { ...h, [field]: value } : h)));
+    setDirtyHoldingIdxs((d) => ({ ...d, [idx]: true }));
     setHoldingsDirty(true);
   }
 
-  function removeHolding(idx: number) {
-    setHoldings((prev) => prev.filter((_, i) => i !== idx));
-    setHoldingsDirty(true);
+  async function saveSingleHolding(idx: number) {
+    const row = holdings[idx];
+    if (!row) return;
+    if (!row.holdingName?.trim()) {
+      toast.error('Holding name is required.', 'Validation Error');
+      return;
+    }
+    if (row.minPercent < 0 || row.maxPercent > 100 || row.minPercent > row.maxPercent) {
+      toast.error('Percentages must be between 0 and 100, and Min cannot exceed Max.', 'Validation Error');
+      return;
+    }
+    setBusyHoldingIdx(idx);
+    try {
+      const body: HoldingItem = {
+        holdingName: row.holdingName.trim(),
+        minPercent: Number(row.minPercent) || 0,
+        maxPercent: Number(row.maxPercent) || 0,
+        displayOrder: Number(row.displayOrder) || idx + 1,
+      };
+      if (row.id) {
+        await updateHoldingRowApi({ id, holdingId: row.id, body }).unwrap();
+        toast.success(`Updated "${body.holdingName}".`, 'Holding Updated');
+      } else {
+        await addHoldingApi({ id, body }).unwrap();
+        toast.success(`Added "${body.holdingName}".`, 'Holding Added');
+      }
+      setDirtyHoldingIdxs((d) => {
+        const copy = { ...d };
+        delete copy[idx];
+        return copy;
+      });
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.statusMessage || 'Failed to save holding row.', 'Error');
+    } finally {
+      setBusyHoldingIdx(null);
+    }
+  }
+
+  async function removeHolding(idx: number) {
+    const row = holdings[idx];
+    if (!row) return;
+    if (row.id) {
+      setBusyHoldingIdx(idx);
+      try {
+        await deleteHoldingRowApi({ id, holdingId: row.id }).unwrap();
+        toast.success(`Removed "${row.holdingName || 'holding'}".`, 'Holding Deleted');
+        refetch();
+      } catch (err: any) {
+        toast.error(err?.data?.statusMessage || 'Failed to delete holding.', 'Error');
+      } finally {
+        setBusyHoldingIdx(null);
+      }
+    } else {
+      setHoldings((prev) => prev.filter((_, i) => i !== idx));
+      setDirtyHoldingIdxs((d) => {
+        const copy = { ...d };
+        delete copy[idx];
+        return copy;
+      });
+    }
   }
 
   async function saveHoldings() {
@@ -177,6 +346,8 @@ function MutualFundDetailContent() {
       await updateHoldings({ id, items: holdings }).unwrap();
       toast.success('Holdings saved successfully.', 'Saved');
       setHoldingsDirty(false);
+      setDirtyHoldingIdxs({});
+      refetch();
     } catch (err: any) {
       toast.error(err?.data?.statusMessage || 'Save failed.', 'Error');
     }
@@ -366,11 +537,10 @@ function MutualFundDetailContent() {
                       <div className="space-y-3">
                         <div className="grid grid-cols-12 gap-2 px-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
                           <div className="col-span-1"></div>
-                          <div className="col-span-3">Asset Name</div>
+                          <div className="col-span-4">Asset Name</div>
                           <div className="col-span-2">Min %</div>
                           <div className="col-span-2">Max %</div>
                           <div className="col-span-2">Color</div>
-                          <div className="col-span-1">Order</div>
                           <div className="col-span-1"></div>
                         </div>
                         {allocations.map((alloc, idx) => (
@@ -378,7 +548,7 @@ function MutualFundDetailContent() {
                             <div className="col-span-1 flex items-center justify-center text-gray-300 dark:text-gray-600">
                               <GripVertical size={14} />
                             </div>
-                            <div className="col-span-3">
+                            <div className="col-span-4">
                               <input
                                 type="text"
                                 value={alloc.assetName}
@@ -422,19 +592,28 @@ function MutualFundDetailContent() {
                                 placeholder="#961A1C"
                               />
                             </div>
-                            <div className="col-span-1">
-                              <input
-                                type="number"
-                                min={0}
-                                value={alloc.displayOrder ?? 0}
-                                onChange={(e) => updateAllocation(idx, 'displayOrder', Number(e.target.value))}
-                                className="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
-                              />
-                            </div>
-                            <div className="col-span-1 flex justify-center">
+                            <div className="col-span-1 flex items-center justify-center gap-1">
+                              {(dirtyAllocIdxs[idx] || !alloc.id) && (
+                                <button
+                                  type="button"
+                                  onClick={() => saveSingleAllocation(idx)}
+                                  disabled={busyAllocIdx === idx}
+                                  className="text-emerald-600 hover:text-emerald-700 transition p-1 cursor-pointer disabled:opacity-50"
+                                  title={alloc.id ? 'Save this row' : 'Add this row'}
+                                >
+                                  {busyAllocIdx === idx ? (
+                                    <Loader2 size={14} className="animate-spin" />
+                                  ) : (
+                                    <Check size={14} />
+                                  )}
+                                </button>
+                              )}
                               <button
+                                type="button"
                                 onClick={() => removeAllocation(idx)}
-                                className="text-gray-400 hover:text-red-600 transition p-1 cursor-pointer"
+                                disabled={busyAllocIdx === idx}
+                                className="text-gray-400 hover:text-red-600 transition p-1 cursor-pointer disabled:opacity-50"
+                                title={alloc.id ? 'Delete this allocation' : 'Discard row'}
                               >
                                 <X size={14} />
                               </button>
@@ -484,10 +663,9 @@ function MutualFundDetailContent() {
                       <div className="space-y-3">
                         <div className="grid grid-cols-12 gap-2 px-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
                           <div className="col-span-1"></div>
-                          <div className="col-span-4">Holding Name</div>
+                          <div className="col-span-6">Holding Name</div>
                           <div className="col-span-2">Min %</div>
                           <div className="col-span-2">Max %</div>
-                          <div className="col-span-2">Order</div>
                           <div className="col-span-1"></div>
                         </div>
                         {holdings.map((holding, idx) => (
@@ -495,7 +673,7 @@ function MutualFundDetailContent() {
                             <div className="col-span-1 flex items-center justify-center text-gray-300 dark:text-gray-600">
                               <GripVertical size={14} />
                             </div>
-                            <div className="col-span-4">
+                            <div className="col-span-6">
                               <input
                                 type="text"
                                 value={holding.holdingName}
@@ -524,19 +702,28 @@ function MutualFundDetailContent() {
                                 className="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
                               />
                             </div>
-                            <div className="col-span-2">
-                              <input
-                                type="number"
-                                min={0}
-                                value={holding.displayOrder ?? 0}
-                                onChange={(e) => updateHolding(idx, 'displayOrder', Number(e.target.value))}
-                                className="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
-                              />
-                            </div>
-                            <div className="col-span-1 flex justify-center">
+                            <div className="col-span-1 flex items-center justify-center gap-1">
+                              {(dirtyHoldingIdxs[idx] || !holding.id) && (
+                                <button
+                                  type="button"
+                                  onClick={() => saveSingleHolding(idx)}
+                                  disabled={busyHoldingIdx === idx}
+                                  className="text-emerald-600 hover:text-emerald-700 transition p-1 cursor-pointer disabled:opacity-50"
+                                  title={holding.id ? 'Save this row' : 'Add this row'}
+                                >
+                                  {busyHoldingIdx === idx ? (
+                                    <Loader2 size={14} className="animate-spin" />
+                                  ) : (
+                                    <Check size={14} />
+                                  )}
+                                </button>
+                              )}
                               <button
+                                type="button"
                                 onClick={() => removeHolding(idx)}
-                                className="text-gray-400 hover:text-red-600 transition p-1 cursor-pointer"
+                                disabled={busyHoldingIdx === idx}
+                                className="text-gray-400 hover:text-red-600 transition p-1 cursor-pointer disabled:opacity-50"
+                                title={holding.id ? 'Delete this holding' : 'Discard row'}
                               >
                                 <X size={14} />
                               </button>

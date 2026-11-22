@@ -11,6 +11,7 @@ import {
   PiCellSignalMediumFill, PiCellSignalHighFill, PiCellSignalFullFill 
 } from 'react-icons/pi';
 import { RoleGuard } from '@/auth/components/RoleGuard';
+import BackendCapabilityNotice from '@/components/BackendCapabilityNotice';
 import {
   useGetInvestmentEducationQuery,
   useUpdateInvestmentEducationMutation,
@@ -77,11 +78,11 @@ const emptyMutualFundForm = (): CreateMutualFundRequest => ({
   fundId: '',
   displayName: '',
   shortDescription: '',
-  riskLevel: 'Low Risk',
+  riskLevel: '',
   isRecommended: false,
-  durationLabel: '12 – 36 months',
-  expectedYieldLabel: '14.5% p.a.',
-  howYouEarnText: 'Yield is calculated daily and paid monthly into your investment wallet.',
+  durationLabel: '',
+  expectedYieldLabel: '',
+  howYouEarnText: '',
   isActive: true,
   displayOrder: 0,
 });
@@ -190,8 +191,14 @@ function InvestmentDetailContent() {
     }
   }
 
-  const riskKey = (item?.riskLevel || 'Low') as RiskLevel;
-  const meta = RISK_META[riskKey] ?? RISK_META['Low'];
+  const riskKey = item?.riskLevel as RiskLevel | undefined;
+  const meta = riskKey && RISK_META[riskKey]
+    ? RISK_META[riskKey]
+    : {
+        color: 'text-gray-700 dark:text-gray-300',
+        bg: 'bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
+        icon: null,
+      };
 
   const parsedSteps = item?.howItWorksText
     ? item.howItWorksText.split('\n').filter((s) => s.trim().length > 0)
@@ -300,12 +307,9 @@ function InvestmentDetailContent() {
 
                 {/* Risk & Category Header */}
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                    Intermediate
-                  </span>
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.bg} ${meta.color}`}>
                     {meta.icon}
-                    {item.riskLevel || 'Low'}
+                    {item.riskLevel || 'Not specified'}
                   </span>
                 </div>
 
@@ -366,39 +370,7 @@ function InvestmentDetailContent() {
 
               {/* Sidebar */}
               <div className="lg:col-span-4 space-y-4">
-
-                {/* Engagement Metrics (Test Data Overlay) */}
-                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 space-y-4 relative overflow-hidden">
-                  <div className="absolute top-2 right-2 bg-gray-900/90 text-amber-400 border border-amber-500/30 text-[10px] font-medium px-2 py-0.5 rounded shadow-xs">
-                    TEST DATA
-                  </div>
-
-                  <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                    Product Usage
-                  </h3>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                      <span className="text-[10px] text-gray-400 font-medium block mb-0.5">Total Viewers</span>
-                      <p className="text-base font-bold text-gray-900 dark:text-white">48,200</p>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                      <span className="text-[10px] text-gray-400 font-medium block mb-0.5">Completion</span>
-                      <p className="text-base font-bold text-gray-900 dark:text-white">71.4%</p>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                      <span className="text-[10px] text-gray-400 font-medium block mb-0.5">Avg Watch Time</span>
-                      <p className="text-base font-bold text-gray-900 dark:text-white">4.2 min</p>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-800">
-                      <span className="text-[10px] text-gray-400 font-medium block mb-0.5">Active Now</span>
-                      <p className="text-base font-bold text-gray-900 dark:text-white">1,420</p>
-                    </div>
-                  </div>
-                </div>
+                <BackendCapabilityNotice feature="Investment-content view counts and engagement metrics" />
 
                 {/* Capital Card */}
                 <div className="p-4 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-between">
@@ -444,7 +416,7 @@ function InvestmentDetailContent() {
                   <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Risk Profile</span>
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${meta.bg} ${meta.color}`}>
                     {meta.icon}
-                    {item.riskLevel || 'Low'}
+                    {item.riskLevel || 'Not specified'}
                   </span>
                 </div>
 
@@ -627,7 +599,7 @@ function MutualFundsManagementSuite() {
 
   const [viewingFund, setViewingFund] = useState<MutualFundContent | null>(null);
 
-  const { data, isFetching, refetch } = useGetMutualFundContentsQuery({ pageNumber, pageSize });
+  const { data, isFetching, refetch } = useGetMutualFundContentsQuery();
   const [createFund, { isLoading: isCreating }] = useCreateMutualFundContentMutation();
   const [updateFund, { isLoading: isUpdating }] = useUpdateMutualFundContentMutation();
   const [deleteFund, { isLoading: isDeleting }] = useDeleteMutualFundContentMutation();
@@ -640,7 +612,7 @@ function MutualFundsManagementSuite() {
     : Array.isArray((rawData as any)?.data)
     ? (rawData as any).data
     : [];
-  const totalCount: number = (rawData as any)?.totalCount ?? items.length;
+  const catalogCount = items.length;
 
   const activeCount = items.filter((i) => i.isActive).length;
   const recommendedCount = items.filter((i) => i.isRecommended).length;
@@ -666,9 +638,17 @@ function MutualFundsManagementSuite() {
       return matchSearch && matchRisk && matchStatus;
     });
   }, [items, searchQuery, riskFilter, statusFilter]);
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(pageNumber, totalPages);
+  const pageItems = useMemo(
+    () => filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [filtered, currentPage, pageSize],
+  );
 
   function validateForm() {
     const errors: Record<string, string> = {};
+    if (!form.fundId.trim()) errors.fundId = 'Fund ID is required';
     if (!form.displayName.trim()) errors.displayName = 'Display name is required';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -689,10 +669,10 @@ function MutualFundsManagementSuite() {
       fundId: fundItem.fundId ?? '',
       displayName: fundItem.displayName ?? '',
       shortDescription: fundItem.shortDescription ?? '',
-      riskLevel: fundItem.riskLevel ?? 'Low Risk',
+      riskLevel: fundItem.riskLevel ?? '',
       isRecommended: fundItem.isRecommended ?? false,
-      durationLabel: fundItem.durationLabel ?? '12 – 36 months',
-      expectedYieldLabel: fundItem.expectedYieldLabel ?? '14.5% p.a.',
+      durationLabel: fundItem.durationLabel ?? '',
+      expectedYieldLabel: fundItem.expectedYieldLabel ?? '',
       howYouEarnText: fundItem.howYouEarnText ?? '',
       isActive: fundItem.isActive ?? true,
       displayOrder: fundItem.displayOrder ?? 0,
@@ -706,10 +686,9 @@ function MutualFundsManagementSuite() {
     e.preventDefault();
     if (!validateForm()) return;
     try {
-      const autoFundId = form.fundId.trim() || `AMF-MF-${String(Date.now()).slice(-6)}`;
       const formattedPayload: CreateMutualFundRequest = {
         ...form,
-        fundId: autoFundId,
+        fundId: form.fundId.trim(),
         displayName: form.displayName.trim(),
         shortDescription: form.shortDescription?.trim() || '',
         durationLabel: form.durationLabel?.trim() || '',
@@ -737,7 +716,7 @@ function MutualFundsManagementSuite() {
         fundId: fundItem.fundId ?? '',
         displayName: fundItem.displayName ?? '',
         shortDescription: fundItem.shortDescription ?? '',
-        riskLevel: fundItem.riskLevel ?? 'Low Risk',
+        riskLevel: fundItem.riskLevel ?? '',
         isRecommended: fundItem.isRecommended ?? false,
         durationLabel: fundItem.durationLabel ?? '',
         expectedYieldLabel: fundItem.expectedYieldLabel ?? '',
@@ -797,10 +776,10 @@ function MutualFundsManagementSuite() {
     <div className="space-y-6">
       
       {/* Clean Minimalist Stats Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
           <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Total Funds</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{isFetching ? '—' : totalCount}</h3>
+          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{isFetching ? '—' : catalogCount}</h3>
           <span className="text-[11px] text-emerald-600 font-medium mt-1 block">{activeCount} active in catalog</span>
         </div>
 
@@ -810,17 +789,6 @@ function MutualFundsManagementSuite() {
           <span className="text-[11px] text-amber-600 font-medium mt-1 block">Recommended products</span>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Average Expected Yield</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">14.8% p.a.</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">+2.4% return projection</span>
-        </div>
-
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Status</span>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mt-1">Live Sync</h3>
-          <span className="text-[11px] text-emerald-600 font-medium mt-1 block">Mobile catalog active</span>
-        </div>
       </div>
 
       {/* Main Table Container */}
@@ -835,7 +803,7 @@ function MutualFundsManagementSuite() {
                 type="text"
                 placeholder="Search mutual funds..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setPageNumber(1); }}
                 className="w-full bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 py-1.5 pl-9 pr-8 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
               />
               {searchQuery && (
@@ -850,7 +818,7 @@ function MutualFundsManagementSuite() {
 
             <select
               value={riskFilter}
-              onChange={(e) => setRiskFilter(e.target.value)}
+              onChange={(e) => { setRiskFilter(e.target.value); setPageNumber(1); }}
               className="text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
             >
               <option value="All">All Risk Levels</option>
@@ -861,7 +829,7 @@ function MutualFundsManagementSuite() {
 
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setPageNumber(1); }}
               className="text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
             >
               <option value="All">All Statuses</option>
@@ -906,7 +874,7 @@ function MutualFundsManagementSuite() {
               </button>
             </div>
           ) : (
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="platform-table w-full text-left text-xs border-collapse">
               <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500 uppercase tracking-wider">
                 <tr>
                   <th className="px-5 py-3">S/N</th>
@@ -919,14 +887,14 @@ function MutualFundsManagementSuite() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
-                {filtered.map((fundItem, idx) => (
+                {pageItems.map((fundItem, idx) => (
                   <tr
                     key={fundItem.id}
                     onClick={() => setViewingFund(fundItem)}
                     className="hover:bg-gray-50/80 dark:hover:bg-gray-700/30 transition-colors cursor-pointer"
                   >
                     <td className="px-5 py-3.5 font-mono text-gray-500">
-                      #{(pageNumber - 1) * pageSize + idx + 1}
+                      #{(currentPage - 1) * pageSize + idx + 1}
                     </td>
 
                     <td className="px-5 py-3.5">
@@ -946,10 +914,10 @@ function MutualFundsManagementSuite() {
 
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="font-bold text-emerald-600 dark:text-emerald-400">
-                        {fundItem.expectedYieldLabel || '14.5% p.a.'}
+                        {fundItem.expectedYieldLabel || 'Not specified'}
                       </div>
                       <div className="text-[10px] text-gray-400">
-                        {fundItem.durationLabel || '12 – 36 months'}
+                        {fundItem.durationLabel || 'Not specified'}
                       </div>
                     </td>
 
@@ -998,11 +966,11 @@ function MutualFundsManagementSuite() {
         {filtered.length > 0 && (
           <div className="p-4 border-t border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-3 bg-gray-50/50 dark:bg-gray-900/30">
             <span className="text-xs text-gray-500 font-medium">
-              Showing {filtered.length} of {totalCount} entries
+              Showing {Math.min((currentPage - 1) * pageSize + 1, totalCount)}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount} entries
             </span>
 
             <Pagination
-              current={pageNumber}
+              current={currentPage}
               pageSize={pageSize}
               total={totalCount}
               onChange={(page, pSize) => {
@@ -1055,6 +1023,19 @@ function MutualFundsManagementSuite() {
       >
         <form onSubmit={handleSubmit} className="flex flex-col h-full space-y-4">
           <div className="flex-1 overflow-y-auto space-y-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Fund ID *
+              </label>
+              <input
+                type="text"
+                value={form.fundId}
+                onChange={(e) => setForm({ ...form, fundId: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
+              />
+              {formErrors.fundId && <p className="text-xs text-red-500 mt-1">{formErrors.fundId}</p>}
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Display Name *
@@ -1115,7 +1096,8 @@ function MutualFundsManagementSuite() {
                 Risk Level
               </label>
               <Select
-                value={form.riskLevel || 'Low Risk'}
+                value={form.riskLevel || undefined}
+                placeholder="Select risk level"
                 onChange={(val) => setForm({ ...form, riskLevel: val })}
                 options={[
                   { value: 'Low Risk', label: 'Low Risk' },
@@ -1219,12 +1201,12 @@ function MutualFundDetailDrawerContent({ fundId, initialFund }: { fundId: string
       <div className="grid grid-cols-2 gap-3">
         <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
           <span className="text-[10px] font-semibold text-gray-400 uppercase">Expected Yield</span>
-          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{fund.expectedYieldLabel || '14.5% p.a.'}</p>
+          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{fund.expectedYieldLabel || 'Not specified'}</p>
         </div>
 
         <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
           <span className="text-[10px] font-semibold text-gray-400 uppercase">Tenor Duration</span>
-          <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{fund.durationLabel || '12 – 36 months'}</p>
+          <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{fund.durationLabel || 'Not specified'}</p>
         </div>
       </div>
 
