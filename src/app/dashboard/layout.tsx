@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -13,7 +13,6 @@ import {
   LogOut,
   Store,
   History,
-  Clock,
   GraduationCap,
   Headphones,
 } from 'lucide-react';
@@ -22,6 +21,18 @@ import { useAppDispatch, useAppSelector } from '@/auth/hooks/useReduxHooks';
 import { clearAuth } from '@/auth/store/authSlice';
 import { useLogoutMutation } from '@/auth/services/authApi';
 import { hasFullAccess, getRoleLabel } from '@/auth/types/auth.types';
+import { ProfileMenu } from './ProfileMenu';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { breadcrumbFor, visibleGroups, type NavEntry } from './navConfig';
+
+const NAV_ICONS: Record<NavEntry['iconKey'], React.ReactNode> = {
+  overview: <LayoutDashboard size={18} />,
+  retail: <Store size={18} />,
+  education: <GraduationCap size={18} />,
+  admins: <Users size={18} />,
+  support: <Headphones size={18} />,
+  activity: <History size={18} />,
+};
 
 export default function DashboardLayout({
   children,
@@ -31,9 +42,17 @@ export default function DashboardLayout({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-  const [currentTime, setCurrentTime] = useState<string>('');
+  const [loggingOut, setLoggingOut] = useState(false);
+  // The signed-in admin comes from client-only storage, so render it only after mount
+  // to keep the server and client markup identical.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   const router = useRouter();
+  const pathname = usePathname();
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
@@ -74,31 +93,6 @@ export default function DashboardLayout({
   const isExpanded = mobileOpen || sidebarOpen;
 
   useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const formatted =
-        now.toLocaleDateString('en-US', {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }) +
-        ' • ' +
-        now.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true,
-        });
-      setCurrentTime(formatted);
-    };
-
-    updateClock();
-    const interval = setInterval(updateClock, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
     if (typeof window !== 'undefined' && !isAuthenticated && !token) {
       router.push('/auth/login?expired=true');
     }
@@ -110,18 +104,31 @@ export default function DashboardLayout({
 
   // Admin name: use real name from Redux, fallback gracefully
   const adminName = user?.name || user?.email?.split('@')[0] || 'Admin';
-  // Initials from name
-  const initials = adminName
-    .split(' ')
-    .map((n: string) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
 
   const closeMobileSidebar = () => setMobileOpen(false);
 
+  const groups = visibleGroups({ fullAccess, roleKnown: Boolean(userRole) });
+
+  // Local sign-out must always happen, even if the server call fails or hangs.
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await Promise.race([
+        logoutApi().unwrap(),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ]);
+    } catch {
+      // Ignore logout network errors
+    } finally {
+      dispatch(clearAuth());
+      setLoggingOut(false);
+      setIsLogoutModalOpen(false);
+      router.push('/auth/login');
+    }
+  };
+
   return (
-    <div className="flex h-screen bg-[#f7f4f4] dark:bg-gray-900 overflow-hidden font-sans text-gray-800 dark:text-gray-200 transition-colors duration-300">
+    <div className="flex h-screen bg-white dark:bg-gray-900 overflow-hidden font-sans text-gray-800 dark:text-gray-200 transition-colors duration-300">
 
       {/* Sidebar (drawer on mobile / tablet, fixed column on desktop) */}
       <aside
@@ -152,206 +159,46 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto py-2 flex flex-col gap-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        {groups.length > 0 ? (
+          <div className="flex-1 min-h-0 overflow-y-auto py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            {groups.map((group, groupIndex) => (
+              <React.Fragment key={group.id}>
+                {groupIndex > 0 && (
+                  <div className="mx-6 my-4 h-px bg-gray-800" role="separator" aria-hidden="true" />
+                )}
+                <div className="px-4">
+                  {isExpanded && groupIndex === 0 && group.title && (
+                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-3 px-2">{group.title}</p>
+                  )}
+                  <nav className="flex flex-col gap-1" aria-label={group.title ?? group.id}>
+                    {group.entries.map((entry) => (
+                      <NavItem
+                        key={entry.label}
+                        href={entry.href}
+                        exact={entry.exact}
+                        icon={NAV_ICONS[entry.iconKey]}
+                        label={entry.label}
+                        isOpen={isExpanded}
+                        onNavigate={closeMobileSidebar}
+                        subItems={entry.items}
+                      />
+                    ))}
+                  </nav>
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        ) : (
+          /* Spacer keeps the footer pinned to the bottom when no menu group is visible */
+          <div className="flex-1" />
+        )}
 
-          {/* ── GENERAL — visible to SuperAdmin and Control (full access to everything) ──────── */}
-          {(fullAccess || !userRole) && (
-            <div className="px-4">
-              {isExpanded && <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-3 px-2">General</p>}
-              <nav className="flex flex-col gap-1">
-                <NavItem href="/dashboard" icon={<LayoutDashboard size={18} />} label="Overview" isOpen={isExpanded} onNavigate={closeMobileSidebar} exact />
-
-                <NavItem
-                  icon={<Store size={18} />}
-                  label="Retail Banking"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Dashboard", href: "/dashboard/retail", exact: true },
-                    { label: "Customers", href: "/dashboard/retail/customers" },
-                    { label: "KYC", href: "/dashboard/retail/kyc" },
-                    { label: "Mutual Funds", href: "/dashboard/retail/mutual-funds" },
-                    { label: "Transactions", href: "/dashboard/retail/transactions" },
-                    { label: "Wallets", href: "/dashboard/retail/wallets" },
-                    { label: "Virtual Accounts", href: "/dashboard/retail/virtual-accounts" },
-                    { label: "Bill Payments", href: "/dashboard/bill-payments" },
-                    { label: "Customer Support", href: "/dashboard/support" },
-                    { label: "Education", href: "/dashboard/retail/education" },
-                    { label: "Portfolio Settings", href: "/dashboard/retail/portfolio" },
-                    { label: "Stock Catalog", href: "/dashboard/retail/stock-catalog" },
-                    { label: "Settings", href: "/dashboard/retail/settings" },
-                    /*
-                     * MVP: keep unavailable route entries in source, but exclude them from navigation.
-                     * Add back after the matching backend APIs and frontend workflows are ready.
-                     * { label: "Compliance", href: "/dashboard/retail/compliance" },
-                     * { label: "Investments", href: "/dashboard/retail/investments" },
-                     * { label: "Bonds", href: "/dashboard/retail/bonds" },
-                     * { label: "Referrals", href: "/dashboard/retail/referrals" },
-                     * { label: "Devices & Security", href: "/dashboard/retail/devices" },
-                     * { label: "Products", href: "/dashboard/retail/products" },
-                     * { label: "Analytics", href: "/dashboard/retail/analytics" },
-                     */
-                    ]}
-                  />
-
-                  {/* MVP: Corporate Banking is not in the currently enabled General/Retail scope.
-                  <NavItem
-                      icon={<Building2 size={18} />}
-                    label="Corporate Banking"
-                    isOpen={isExpanded}
-                    onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Dashboard", href: "/dashboard/corporate", exact: true },
-                    { label: "Customers", href: "/dashboard/corporate/customers" },
-                    { label: "Virtual Accounts", href: "/dashboard/corporate/virtual-accounts" },
-                    { label: "Compliance & Verification", href: "/dashboard/corporate/compliance" },
-                    { label: "Transactions", href: "/dashboard/corporate/transactions" },
-                  ]}
-                />
-                */}
-
-                <NavItem
-                  icon={<GraduationCap size={18} />}
-                  label="Customer Education"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Overview", href: "/dashboard/learn", exact: true },
-                    { label: "Investment Previews", href: "/dashboard/retail/education" },
-                    { label: "Articles", href: "/dashboard/learn/articles" },
-                    { label: "Topics", href: "/dashboard/learn/topics" },
-                    { label: "Glossary", href: "/dashboard/learn/glossary" },
-                    { label: "Quiz", href: "/dashboard/learn/quiz" },
-                    { label: "Webinars", href: "/dashboard/learn/webinars" },
-                  ]}
-                />
-
-                {isExpanded ? <hr className="border-gray-800 my-2 mx-2" /> : <div className="h-px bg-gray-800 my-2 mx-2"></div>}
-
-                {/* MVP: pending-approval queue has no implemented route yet.
-                <NavItem href="/dashboard/pending" icon={<ClipboardList size={18} />} label="Pending On Me" isOpen={isExpanded} onNavigate={closeMobileSidebar} hasDot />
-                */}
-
-                {/* MVP: retain routes in source until these sections have live APIs.
-                <NavItem
-                  icon={<FileText size={18} />}
-                  label="Reports"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Customer Reports", href: "/dashboard/reports/customers" },
-                    { label: "Financial Reports", href: "/dashboard/reports/financial" },
-                    { label: "Transaction Reports", href: "/dashboard/reports/transactions" },
-                    { label: "Investment Reports", href: "/dashboard/reports/investments" },
-                    { label: "Compliance Reports", href: "/dashboard/reports/compliance" },
-                    { label: "Audit Reports", href: "/dashboard/reports/audit" },
-                    { label: "Revenue Reports", href: "/dashboard/reports/revenue" },
-                  ]}
-                />
-
-                <NavItem
-                  icon={<Activity size={18} />}
-                  label="System Monitoring"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "API Health", href: "/dashboard/monitoring/api" },
-                    { label: "Integration Status", href: "/dashboard/monitoring/integrations" },
-                    { label: "Failed Jobs", href: "/dashboard/monitoring/failed-jobs" },
-                    { label: "Queue Monitor", href: "/dashboard/monitoring/queues" },
-                    { label: "Background Jobs", href: "/dashboard/monitoring/jobs" },
-                    { label: "Sync Logs", href: "/dashboard/monitoring/sync" },
-                  ]}
-                />
-
-                <NavItem
-                  icon={<Plug size={18} />}
-                  label="Integrations"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Paystack", href: "/dashboard/integrations/paystack" },
-                    { label: "Flutterwave", href: "/dashboard/integrations/flutterwave" },
-                    { label: "Interswitch", href: "/dashboard/integrations/interswitch" },
-                    { label: "NIBSS", href: "/dashboard/integrations/nibss" },
-                    { label: "Smile Identity", href: "/dashboard/integrations/smile" },
-                    { label: "VerifyMe", href: "/dashboard/integrations/verifyme" },
-                    { label: "Bloomberg", href: "/dashboard/integrations/bloomberg" },
-                    { label: "Firebase", href: "/dashboard/integrations/firebase" },
-                    { label: "Email", href: "/dashboard/integrations/email" },
-                    { label: "SMS", href: "/dashboard/integrations/sms" },
-                  ]}
-                />
-
-                <NavItem
-                  icon={<Megaphone size={18} />}
-                  label="Notifications"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Push notifications", href: "/dashboard/notifications/push" },
-                    { label: "Email templates", href: "/dashboard/notifications/email" },
-                    { label: "SMS templates", href: "/dashboard/notifications/sms" },
-                    { label: "Broadcast messages", href: "/dashboard/notifications/broadcast" },
-                  ]}
-                />
-
-                <NavItem
-                  icon={<Files size={18} />}
-                  label="Content Management"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Terms", href: "/dashboard/cms/terms" },
-                    { label: "Privacy", href: "/dashboard/cms/privacy" },
-                    { label: "Articles", href: "/dashboard/cms/articles" },
-                    { label: "Research", href: "/dashboard/cms/research" },
-                    { label: "Announcements", href: "/dashboard/cms/announcements" },
-                  ]}
-                />
-                */}
-
-                {isExpanded ? <hr className="border-gray-800 my-2 mx-2" /> : <div className="h-px bg-gray-800 my-2 mx-2"></div>}
-
-                <NavItem
-                  icon={<Users size={18} />}
-                  label="Admin Management"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Admin Users", href: "/dashboard/admins" },
-                    { label: "Roles & Permissions", href: "/dashboard/permissions" },
-                  ]}
-                />
-                <NavItem href="/dashboard/support" icon={<Headphones size={18} />} label="Customer Support" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
-                <NavItem href="/dashboard/activity-logs" icon={<History size={18} />} label="Activity Logs" isOpen={isExpanded} onNavigate={closeMobileSidebar} />
-
-                {/* MVP: settings sub-routes are not implemented yet.
-                <NavItem
-                  icon={<Settings size={18} />}
-                  label="Settings"
-                  isOpen={isExpanded}
-                  onNavigate={closeMobileSidebar}
-                  subItems={[
-                    { label: "Personal Settings", href: "/dashboard/settings/personal" },
-                    { label: "Platform Settings", href: "/dashboard/settings/platform" },
-                    { label: "Security", href: "/dashboard/settings/security" },
-                    { label: "Roles & Permissions", href: "/dashboard/settings/roles" },
-                    { label: "Feature Flags", href: "/dashboard/settings/features" },
-                  ]}
-                />
-                */}
-              </nav>
-            </div>
-          )}
-
-        </div>
-
-        <div className="shrink-0 border-t border-gray-900/60 px-4 py-4">
-          <nav className="flex flex-col gap-1">
+        {/* The footer's top line only draws when there is a menu above it */}
+        <div className={`shrink-0 px-4 py-4 ${groups.length > 0 ? 'border-t border-gray-900/60' : ''}`}>
+          <nav className="flex flex-col gap-1" aria-label="Account">
             <NavItem
               icon={<LogOut size={18} />}
-              label="Log Out"
+              label="Log out"
               isOpen={isExpanded}
               onNavigate={closeMobileSidebar}
               onClick={() => setIsLogoutModalOpen(true)}
@@ -364,53 +211,48 @@ export default function DashboardLayout({
       <main className="flex-1 flex flex-col min-w-0 w-full overflow-hidden">
 
         {/* Header */}
-        <header className="h-16 bg-white dark:bg-gray-900 flex items-center justify-between px-4 sm:px-6 shrink-0 relative z-10 transition-colors duration-300 border-b border-gray-100 dark:border-gray-800">
-          <div className="flex items-center gap-3">
+        <header className="h-16 bg-white dark:bg-gray-900 flex items-center justify-between px-4 sm:px-8 shrink-0 relative z-20 border-b border-gray-200/70 border-t-2 border-t-[#961A1C] dark:border-gray-800">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              className="p-2 -ml-1 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+              className="p-2 -ml-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
               onClick={toggleSidebar}
               aria-label="Toggle navigation menu"
             >
-              <Menu size={22} />
+              <Menu size={20} />
             </button>
 
             {/* Logo visible on smaller screens to the right of the three bars */}
             <Link href="/dashboard" className="flex items-center lg:hidden">
-              <div className="bg-black px-2.5 py-1 rounded-md flex items-center border border-gray-800/40 shadow-xs">
-                <img
-                  src="/assets/images/logo.png"
-                  alt="Alpha10 Logo"
-                  className="h-6 w-auto object-contain"
-                />
+              <div className="bg-black px-2.5 py-1 rounded-md flex items-center">
+                <img src="/assets/images/logo.png" alt="Alpha10 Logo" className="h-5 w-auto object-contain" />
               </div>
             </Link>
+
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
+              {breadcrumbFor(pathname).map((crumb, i, all) => (
+                <React.Fragment key={crumb}>
+                  {i > 0 && <span aria-hidden="true" className="text-gray-300">/</span>}
+                  <span className={i === all.length - 1 ? 'truncate font-medium text-gray-900 dark:text-white' : 'truncate text-gray-500'}>
+                    {crumb}
+                  </span>
+                </React.Fragment>
+              ))}
+            </nav>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-6">
-            {/* Live Clock */}
-            {currentTime && (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-300 shadow-xs">
-                <Clock size={14} className="text-[#961A1C]" />
-                <span>{currentTime}</span>
-              </div>
-            )}
-
-            <div className="flex items-center gap-3 cursor-pointer">
-              <div className="hidden text-right md:block">
-                <p className="text-sm font-semibold text-gray-800 dark:text-white">{adminName}</p>
-                <p className="text-xs text-gray-500 font-medium">{roleLabel}</p>
-              </div>
-              <div className="w-10 h-10 rounded-full bg-[#961A1C] flex items-center justify-center text-white font-semibold text-sm border-2 border-white dark:border-gray-800">
-                {initials}
-              </div>
-            </div>
-          </div>
+          <ProfileMenu
+            name={adminName}
+            email={user?.email}
+            role={roleLabel}
+            ready={mounted}
+            onLogout={() => setIsLogoutModalOpen(true)}
+          />
         </header>
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-auto relative scroll-smooth group">
-          <div className="max-w-[1600px] mx-auto p-4 md:p-8">
+          <div className="max-w-[1440px] mx-auto px-4 py-6 sm:px-8 md:py-8">
             {children}
           </div>
         </div>
@@ -427,44 +269,16 @@ export default function DashboardLayout({
       )}
 
       {/* Logout Modal */}
-      {isLogoutModalOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl max-w-sm w-full p-6 shadow-xl border border-gray-100 dark:border-gray-700">
-            <div className="flex justify-center mb-4">
-              <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-500">
-                <LogOut size={24} />
-              </div>
-            </div>
-            <h3 className="text-xl font-bold text-center text-gray-900 dark:text-white mb-2">Log Out</h3>
-            <p className="text-center text-gray-500 dark:text-gray-400 mb-6 text-sm">
-              Are you sure you want to log out of your account?
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setIsLogoutModalOpen(false)}
-                className="flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-white font-semibold rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={async () => {
-                  setIsLogoutModalOpen(false);
-                  try {
-                    await logoutApi().unwrap();
-                  } catch {
-                    // Ignore logout network errors
-                  }
-                  dispatch(clearAuth());
-                  router.push('/auth/login');
-                }}
-                className="flex-1 py-2.5 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white font-semibold rounded-lg transition-colors"
-              >
-                Log Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={isLogoutModalOpen}
+        title="Log out"
+        message="You will need to sign in again to continue."
+        confirmText="Log out"
+        danger
+        loading={loggingOut}
+        onConfirm={handleLogout}
+        onCancel={() => setIsLogoutModalOpen(false)}
+      />
 
     </div>
   );

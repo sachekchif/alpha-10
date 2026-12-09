@@ -166,7 +166,7 @@ export const corporateApi = createApi({
     }),
 
     // 7. GET /api/corporate/users/pull-corporate-customer-by-id/{customerId}
-    pullCorporateCustomerById: builder.query<{ statusCode?: number; statusMessage?: string; data: any }, string>({
+    pullCorporateCustomerById: builder.query<{ statusCode?: number; statusMessage?: string; data: unknown }, string>({
       query: (customerId) => `/corporate/users/pull-corporate-customer-by-id/${customerId}`,
     }),
 
@@ -193,7 +193,7 @@ export const corporateApi = createApi({
     }),
 
     // 11. POST /api/corporate/users/onboard/{id}/approve
-    approveCorporateOnboarding: builder.mutation<{ statusCode?: number; statusMessage?: string; data: any }, string>({
+    approveCorporateOnboarding: builder.mutation<{ statusCode?: number; statusMessage?: string; data: unknown }, string>({
       query: (id) => ({
         url: `/corporate/users/onboard/${id}/approve`,
         method: 'POST',
@@ -202,7 +202,7 @@ export const corporateApi = createApi({
     }),
 
     // 12. POST /api/corporate/users/{id}/block
-    blockCorporateUser: builder.mutation<{ statusCode?: number; statusMessage?: string; data: any }, string>({
+    blockCorporateUser: builder.mutation<{ statusCode?: number; statusMessage?: string; data: unknown }, string>({
       query: (id) => ({
         url: `/corporate/users/${id}/block`,
         method: 'POST',
@@ -211,7 +211,7 @@ export const corporateApi = createApi({
     }),
 
     // 13. POST /api/corporate/users/{id}/reset-password
-    resetCorporateUserPassword: builder.mutation<{ statusCode?: number; statusMessage?: string; data: any }, string>({
+    resetCorporateUserPassword: builder.mutation<{ statusCode?: number; statusMessage?: string; data: unknown }, string>({
       query: (id) => ({
         url: `/corporate/users/${id}/reset-password`,
         method: 'POST',

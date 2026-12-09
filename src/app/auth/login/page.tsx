@@ -1,5 +1,6 @@
 'use client';
 
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -84,7 +85,8 @@ function LoginContent() {
       const notifyMsg = result.statusMessage || 'Verification code sent to your registered email.';
       toast.info(notifyMsg, 'Verification Required');
       router.push(`/auth/verify-2fa?email=${encodeURIComponent(email)}`);
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const errorMessage =
         err?.data?.statusMessage ||
         err?.data?.message ||

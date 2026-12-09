@@ -14,7 +14,7 @@ export default function ReportsPage() {
           <p className="text-gray-500 text-sm mt-1">Generate, view, and export system-wide financial records</p>
         </div>
         <div className="flex items-center gap-3 mt-4 md:mt-0">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg shadow-sm transition">
+          <button className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-lg shadow-sm transition">
             <Download size={16} /> Generate New Report
           </button>
         </div>
@@ -26,7 +26,7 @@ export default function ReportsPage() {
         </div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">No Reports Generated Yet</h3>
         <p className="text-gray-500 text-sm max-w-md mx-auto mb-6">
-          You haven't generated any financial reports for this period. Click the button above to run a custom query on the ledger.
+          You haven&apos;t generated any financial reports for this period. Click the button above to run a custom query on the ledger.
         </p>
         <button className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-[#961A1C] bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg transition">
           <Calendar size={16} /> Run End of Day Report

@@ -1,23 +1,12 @@
 'use client';
 
+import { RefreshCw, Plus, Layers, Eye, EyeOff, Search, AlertCircle, HelpCircle, X, Loader2, Check, Trash2, Pencil, MoreHorizontal } from 'lucide-react';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Dropdown } from 'antd';
-import {
-  HelpCircle,
-  Plus,
-  Search,
-  ChevronRight,
-  ChevronLeft,
-  X,
-  Loader2,
-  AlertCircle,
-  RefreshCw,
-  Pencil,
-  Trash2,
-  Check,
-  MoreHorizontal,
-  Eye,
-} from 'lucide-react';
+import {  } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetLearnQuizQuery,
@@ -31,13 +20,14 @@ import {
 import { useToast } from '@/auth/components/ToastContainer';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
 
-function extractQuestions(data: any): QuizQuestion[] {
+function extractQuestions(data: unknown): QuizQuestion[] {
   if (!data) return [];
-  const raw = data.data !== undefined ? data.data : data;
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.questions)) return raw.questions;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.data)) return raw.data;
+  const outer = data as { data?: unknown };
+  const raw = (outer.data !== undefined ? outer.data : data) as Record<string, unknown> | unknown[];
+  if (Array.isArray(raw)) return raw as QuizQuestion[];
+  if (Array.isArray(raw?.questions)) return raw.questions as QuizQuestion[];
+  if (Array.isArray(raw?.items)) return raw.items as QuizQuestion[];
+  if (Array.isArray(raw?.data)) return raw.data as QuizQuestion[];
   return [];
 }
 
@@ -51,11 +41,10 @@ const defaultOptions = (): QuizOption[] => [
 ];
 
 const QUIZ_SKELETON_COLS: TableSkeletonCol[] = [
-  { type: 'number', align: 'center', width: 'w-6' },
-  { type: 'text', width: 'w-72' },
-  { type: 'text', width: 'w-48' },
-  { type: 'number', align: 'center', width: 'w-10' },
-  { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
+  { type: 'avatar' },
+  { type: 'text' },
+  { type: 'badge' },
+  { type: 'actions' },
 ];
 
 export default function QuizManagementPage() {
@@ -106,7 +95,6 @@ function QuizManagementContent() {
   }, [questions, searchQuery]);
 
   const totalCount = filteredQuestions.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const paginatedQuestions = useMemo(() => {
     const start = (pageNumber - 1) * PAGE_SIZE;
     return filteredQuestions.slice(start, start + PAGE_SIZE);
@@ -242,7 +230,8 @@ function QuizManagementContent() {
       }
       setDrawerMode(null);
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       // Handle known backend issue where database update succeeds (statusCode 200) but serializer throws 500 due to circular recursion
       if (err?.data?.statusCode === 200 || err?.data?.statusMessage?.toLowerCase().includes('updated')) {
         toast.success(err?.data?.statusMessage || 'Quiz question updated successfully.', 'Question Updated');
@@ -266,7 +255,8 @@ function QuizManagementContent() {
       toast.success('Quiz question deleted.', 'Question Deleted');
       setDeleteTarget(null);
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'Failed to delete question.';
       toast.error(msg, 'Delete Failed');
     }
@@ -274,38 +264,40 @@ function QuizManagementContent() {
 
   return (
     <div className="space-y-4 pb-12 w-full font-sans">
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Quiz Questions Management
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Curate multiple choice knowledge assessment questions to test investor comprehension
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
+      <Hero
+        title="Quiz Questions Management"
+        subtitle="Curate multiple choice knowledge assessment questions to test investor comprehension"
+        loading={isFetching && questions.length === 0}
+        error={isError}
+        actions={
+          <>
+            <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
+            className="btn-quiet"
           >
             <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
           <button
             onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-xs transition cursor-pointer"
+            className="btn-ink"
           >
             <Plus size={14} /> Add Question
           </button>
-        </div>
-      </div>
+          </>
+        }
+        stats={[
+          { label: 'Questions', value: questions.length, hint: 'Questions customers can be asked', icon: <Layers size={18} /> },
+          { label: 'Answer options', value: questions.reduce((n, x) => n + (x.options?.length ?? 0), 0), hint: 'Across all questions', icon: <Eye size={18} /> },
+          { label: 'Incomplete', value: questions.filter((x) => (x.options?.length ?? 0) < 2).length, hint: 'Questions with fewer than two answers', icon: <EyeOff size={18} /> },
+        ]}
+      />
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden flex flex-col">
+      <div className="flex flex-col">
         {/* Filters Toolbar */}
-        <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="table-toolbar mb-1">
           {/* Search */}
           <div className="relative min-w-[240px] flex-1 max-w-sm">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={13} />
@@ -347,13 +339,13 @@ function QuizManagementContent() {
                   Failed to load quiz questions
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {(error as any)?.data?.statusMessage ||
+                  {(error as ApiFailure | undefined)?.data?.statusMessage ||
                     'An error occurred while fetching quiz assessment questions.'}
                 </p>
               </div>
               <button
                 onClick={() => refetch()}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
               >
                 <span>Retry Fetch</span>
               </button>
@@ -361,23 +353,12 @@ function QuizManagementContent() {
           ) : (
             <div className="overflow-x-auto">
               <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <thead>
                   <tr>
-                    <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
-                      #
-                    </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">
-                      Question Prompt
-                    </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">
-                      Multiple Choice Options (Green = Correct)
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Total Choices
-                    </th>
-                    <th className="px-3 py-2 w-24 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                      Actions
-                    </th>
+                    <th>Question</th>
+                    <th>Answers</th>
+                    <th>Choices</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-800 font-sans">
@@ -385,7 +366,7 @@ function QuizManagementContent() {
                     <TableSkeletonRows rows={7} columns={QUIZ_SKELETON_COLS} />
                   ) : filteredQuestions.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center">
+                      <td colSpan={4} className="p-8 text-center">
                         <HelpCircle className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
                           No quiz questions found
@@ -398,11 +379,10 @@ function QuizManagementContent() {
                       </td>
                     </tr>
                   ) : (
-                    paginatedQuestions.map((q, idx) => (
+                    paginatedQuestions.map((q) => (
                       <QuizRow
                         key={q.id}
                         question={q}
-                        index={(pageNumber - 1) * PAGE_SIZE + idx}
                         onView={() => setViewQuestion(q)}
                         onEdit={() => handleOpenEdit(q)}
                         onDelete={() => setDeleteTarget(q)}
@@ -415,36 +395,8 @@ function QuizManagementContent() {
           )}
         </div>
 
-        {/* Pagination Footer */}
         {!isFetching && !isError && filteredQuestions.length > 0 && (
-          <div className="flex items-center justify-between px-3.5 py-2 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 mt-auto text-xs">
-            <span className="text-gray-500 font-mono text-[11px]">
-              Showing {(pageNumber - 1) * PAGE_SIZE + 1}–{Math.min(pageNumber * PAGE_SIZE, totalCount)} of {totalCount} records
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500 font-mono text-[11px]">
-                Page {pageNumber} of {totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                  disabled={pageNumber === 1}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Previous page"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                  disabled={pageNumber >= totalPages}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Next page"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          </div>
+          <Pager page={pageNumber} pageSize={PAGE_SIZE} total={totalCount} onChange={setPageNumber} />
         )}
       </div>
 
@@ -559,7 +511,7 @@ function QuizManagementContent() {
             <button
               type="submit"
               disabled={isCreating || isUpdating}
-              className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isCreating || isUpdating ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -599,7 +551,7 @@ function QuizManagementContent() {
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Delete Question</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-3">
             Are you sure you want to delete question:{' '}
-            <strong className="text-gray-800 dark:text-gray-200">"{deleteTarget?.prompt}"</strong>?
+            <strong className="text-gray-800 dark:text-gray-200">&ldquo;{deleteTarget?.prompt}&rdquo;</strong>?
           </p>
           <div className="flex items-center justify-center gap-2 mt-4">
             <button
@@ -611,7 +563,7 @@ function QuizManagementContent() {
             <button
               onClick={handleDelete}
               disabled={isDeleting}
-              className="px-3 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isDeleting && <Loader2 size={13} className="animate-spin" />}
               <span>Delete</span>
@@ -625,67 +577,46 @@ function QuizManagementContent() {
 
 function QuizRow({
   question,
-  index,
   onView,
   onEdit,
   onDelete,
 }: {
   question: QuizQuestion;
-  index: number;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   return (
-    <tr className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group">
-      {/* S/N */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-        #{index + 1}
-      </td>
-
-      {/* Prompt */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[240px]">
-        <button
-          onClick={onView}
-          className="font-medium text-xs text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left line-clamp-2 block cursor-pointer"
-          title={question.prompt}
-        >
-          {question.prompt}
-        </button>
-      </td>
-
-      {/* Options Summary */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[260px]">
-        <div className="flex flex-wrap gap-1.5">
-          {question.options?.map((opt) => (
-            <span
-              key={opt.label}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-medium ${
-                opt.isCorrect
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold'
-                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700'
-              }`}
-              title={opt.body}
-            >
-              <span>{opt.label}:</span>
-              <span className="truncate max-w-[120px]">{opt.body}</span>
-              {opt.isCorrect && <Check size={10} className="stroke-[3]" />}
-            </span>
-          ))}
+    <tr className="group">
+      <td className="min-w-[220px]">
+        <div className="flex items-center gap-3.5">
+          <button onClick={onView} title={question.prompt} className="line-clamp-2 max-w-xs cursor-pointer text-left text-[15px] font-semibold text-gray-950 hover:text-[#961A1C] dark:text-white">
+            {question.prompt}
+          </button>
         </div>
       </td>
-
-      {/* Total Choices */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">
-        {question.options?.length ?? 0}
+      <td className="min-w-[240px]">
+        <ul className="space-y-1">
+          {question.options?.map((opt) => (
+            <li
+              key={opt.label}
+              title={opt.body}
+              className={`flex items-center gap-2 text-[13px] ${opt.isCorrect ? 'font-semibold text-emerald-700' : 'text-gray-600 dark:text-gray-400'}`}
+            >
+              <span>{opt.label}.</span>
+              <span className="max-w-[220px] truncate">{opt.body}</span>
+              {opt.isCorrect && <Check size={13} className="shrink-0 stroke-[3]" aria-label="Correct answer" />}
+            </li>
+          ))}
+        </ul>
       </td>
-
+      <td className="font-semibold tabular-nums">{question.options?.length ?? 0}</td>
       {/* Sticky Right Actions Column */}
-      <td className="px-3 py-2 align-middle border-b border-gray-200 dark:border-gray-800 text-right whitespace-nowrap sticky right-0 bg-white dark:bg-gray-900 z-10 group-hover:bg-gray-50 dark:group-hover:bg-gray-850 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
+      <td className="text-right whitespace-nowrap">
         <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={onView}
-            className="text-[11px] font-medium text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-0.5 rounded border border-[#961A1C]/20 hover:border-[#961A1C]/40 transition-colors cursor-pointer"
+            className="btn-ink btn-ink--sm"
           >
             Details
           </button>
@@ -765,7 +696,7 @@ function QuizDetailsDrawer({
 
             {/* Question Prompt */}
             <div>
-              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider font-mono">
+              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 font-mono">
                 Question Prompt
               </span>
               <h2 className="text-lg font-medium text-gray-900 dark:text-gray-50 leading-relaxed tracking-tight mt-1">
@@ -776,7 +707,7 @@ function QuizDetailsDrawer({
             {/* Answer Options List */}
             <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider font-mono">
+                <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 font-mono">
                   Configured Choices
                 </span>
                 <span className="text-[11px] text-gray-400">
@@ -814,7 +745,7 @@ function QuizDetailsDrawer({
                       </p>
                     </div>
                     {opt.isCorrect && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 shrink-0">
                         <Check size={11} className="stroke-[3]" />
                         Correct
                       </span>
@@ -835,7 +766,7 @@ function QuizDetailsDrawer({
             </button>
             <button
               onClick={() => onEdit(question)}
-              className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil size={13} />
               <span>Edit Question</span>

@@ -257,6 +257,9 @@ export interface MutualFundContent {
   displayOrder?: number;
   createdAt?: string;
   updatedAt?: string;
+  /** Returned by the single-fund endpoint. */
+  allocations?: AllocationItem[];
+  holdings?: HoldingItem[];
 }
 
 export interface CreateMutualFundRequest {

@@ -7,6 +7,8 @@ import {
   ArrowLeft, Pencil, Trash2, X, Loader2, AlertCircle,
   Check, Wifi, Plus,
 } from 'lucide-react';
+import { errorMessage } from '@/lib/apiError';
+import { humanizeEnum } from '@/lib/labels';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetInvestmentEducationQuery,
@@ -118,6 +120,8 @@ function InvestmentEducationDetailContent() {
         .map((s, idx) => `${idx + 1}. ${s}`)
         .join('\n');
 
+      // category and tags are form-only fields the API does not accept.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { category, tags, ...apiPayload } = form;
       const formattedBody: CreateInvestmentEducationRequest = {
         ...apiPayload,
@@ -130,8 +134,8 @@ function InvestmentEducationDetailContent() {
       await updateItem({ id, body: formattedBody }).unwrap();
       toast.success('Investment overview updated successfully.', 'Updated');
       setIsEditing(false);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Update failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Update failed.', 'Error');
     }
   }
 
@@ -140,8 +144,8 @@ function InvestmentEducationDetailContent() {
       await deleteItem(id).unwrap();
       toast.success('Content deleted successfully.', 'Deleted');
       router.push('/dashboard/retail/education');
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -156,7 +160,7 @@ function InvestmentEducationDetailContent() {
     if (!code) return '—';
     const found = EDUCATION_TYPES.find((t) => t.value === code);
     if (found) return found.label;
-    return code.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return humanizeEnum(code);
   };
 
   return (
@@ -661,7 +665,7 @@ function InvestmentEducationDetailContent() {
               <button
                 type="submit"
                 disabled={isUpdating}
-                className="w-full py-3.5 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full py-3.5 px-4 bg-gray-950 hover:bg-gray-800 text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {isUpdating ? (
                   <Loader2 size={16} className="animate-spin" />

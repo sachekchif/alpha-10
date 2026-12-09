@@ -1,15 +1,17 @@
 'use client';
 
+import { RefreshCw, Plus, Layers, Eye, EyeOff, Search, AlertCircle, Trash2, Wifi, Loader2, Check, Pencil, ToggleLeft, ToggleRight, MoreVertical, GraduationCap } from 'lucide-react';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import { Pill, LiveStatus } from '@/components/ui/Record';
+import { riskBadge } from '@/lib/risk';
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Dropdown, Modal, Drawer, Select, Switch } from 'antd';
-import {
-  BookOpen, Plus, Search, ChevronRight, ChevronLeft, X, Loader2, AlertCircle,
-  RefreshCw, Pencil, Trash2, Check, BarChart2,
-  TrendingUp, Eye, Shield, Zap, DollarSign, ToggleLeft, ToggleRight,
-  GraduationCap, Target, MoreVertical,
-  Wifi, Copy,
-} from 'lucide-react';
+import {  } from 'lucide-react';
+import { errorMessage } from '@/lib/apiError';
+import { humanizeEnum } from '@/lib/labels';
+import { listFrom } from '@/lib/listFrom';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetInvestmentEducationsQuery,
@@ -26,22 +28,8 @@ import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton'
 const RISK_LEVELS = ['Low', 'Medium', 'High', 'Very High'] as const;
 type RiskLevel = typeof RISK_LEVELS[number];
 
-const RISK_META: Record<RiskLevel, { color: string; bg: string; dot: string }> = {
-  Low: { color: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-900/30', dot: 'bg-emerald-500' },
-  Medium: { color: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-900/30', dot: 'bg-amber-500' },
-  High: { color: 'text-orange-700 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-900/30', dot: 'bg-orange-500' },
-  'Very High': { color: 'text-red-700 dark:text-red-400', bg: 'bg-red-50 dark:bg-red-900/30', dot: 'bg-red-500' },
-};
 
-const INVESTMENT_ICONS: Record<string, React.ReactNode> = {
-  mutual_funds: <BarChart2 size={20} />,
-  treasury_bills: <Shield size={20} />,
-  fixed_deposit: <DollarSign size={20} />,
-  bonds: <TrendingUp size={20} />,
-  equities: <Zap size={20} />,
-  savings: <Target size={20} />,
-  investment_banking: <DollarSign size={20} />,
-};
+
 
 const EDUCATION_TYPES = [
   { value: 'mutual_funds', label: 'Mutual Funds' },
@@ -66,15 +54,11 @@ const CATEGORY_OPTIONS = [
 ];
 
 const EDUCATION_SKELETON_COLS: TableSkeletonCol[] = [
-  { type: 'number', align: 'center', width: 'w-6' },
-  { type: 'avatar', width: 'w-24' },
-  { type: 'text', width: 'w-48' },
-  { type: 'badge', align: 'center', width: 'w-14' },
-  { type: 'badge', align: 'center', width: 'w-10' },
-  { type: 'badge', align: 'center', width: 'w-10' },
-  { type: 'badge', align: 'center', width: 'w-14' },
-  { type: 'badge', align: 'center', width: 'w-12' },
-  { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
+  { type: 'avatar' },
+  { type: 'badge' },
+  { type: 'badge' },
+  { type: 'badge' },
+  { type: 'actions' },
 ];
 
 const emptyForm = (): CreateInvestmentEducationRequest & { category?: string; tags?: string } => ({
@@ -103,6 +87,11 @@ export default function InvestmentEducationPage() {
 }
 
 // ─── main content ─────────────────────────────────────────────────────────────
+function isUnauthorized(error: unknown): boolean {
+  const e = error as { status?: number; data?: { statusCode?: number } } | undefined;
+  return e?.status === 401 || e?.data?.statusCode === 401;
+}
+
 function InvestmentEducationContent() {
   const router = useRouter();
   const toast = useToast();
@@ -132,13 +121,7 @@ function InvestmentEducationContent() {
 
   // Parse items from various API shapes
   const rawData = data?.data;
-  const items: InvestmentEducation[] = Array.isArray(rawData)
-    ? rawData
-    : Array.isArray((rawData as any)?.items)
-      ? (rawData as any).items
-      : Array.isArray((rawData as any)?.data)
-        ? (rawData as any).data
-        : [];
+  const items = listFrom<InvestmentEducation>(rawData);
   // Client-side filter (remove once server-side search/filter is available)
   const filtered = useMemo(() => {
     return items.filter((i) => {
@@ -224,6 +207,8 @@ function InvestmentEducationContent() {
     e.preventDefault();
     if (!validateForm()) return;
     try {
+      // category and tags are form-only fields the API does not accept.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { category, tags, ...apiPayload } = form;
       const formattedSteps = steps
         .map((s) => s.trim())
@@ -248,8 +233,8 @@ function InvestmentEducationContent() {
         toast.success('Education content updated successfully.', 'Updated');
       }
       setDrawerMode(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || err?.data?.message || 'Operation failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Operation failed.', 'Error');
     }
   }
 
@@ -273,8 +258,8 @@ function InvestmentEducationContent() {
         `"${item.title}" ${!item.isActive ? 'published' : 'set to draft'}.`,
         !item.isActive ? 'Published' : 'Unpublished',
       );
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Toggle failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Toggle failed.', 'Error');
     }
   }
 
@@ -284,8 +269,8 @@ function InvestmentEducationContent() {
       await deleteItem(deleteTarget.id).unwrap();
       toast.success(`"${deleteTarget.title}" has been deleted.`, 'Deleted');
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -293,20 +278,16 @@ function InvestmentEducationContent() {
   return (
     <div className="space-y-2.5 pb-8 w-full">
 
-      {/* ── Page Header ─────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Investment Previews
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Pre-investment summaries shown in the app, with risk parameters for retail investors
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
+      <Hero
+        title="Investment Previews"
+        subtitle="Pre-investment summaries shown in the app, with risk parameters for retail investors"
+        loading={isFetching && items.length === 0}
+        error={isError}
+        actions={
+          <>
+            <button
             onClick={() => refetch()}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer"
+            className="btn-quiet"
           >
             <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             <span>Refresh</span>
@@ -314,18 +295,24 @@ function InvestmentEducationContent() {
           <button
             id="create-education-btn"
             onClick={openCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-sm transition cursor-pointer"
+            className="btn-ink"
           >
             <Plus size={14} /> Add Preview
           </button>
-        </div>
-      </div>
+          </>
+        }
+        stats={[
+          { label: 'Investment previews', value: items.length, hint: 'Everything in the library', icon: <Layers size={18} /> },
+          { label: 'Live in the app', value: items.filter((x) => x.isActive).length, hint: 'Customers can see these now', icon: <Eye size={18} /> },
+          { label: 'Hidden', value: items.filter((x) => !x.isActive).length, hint: 'Drafts and switched-off previews', icon: <EyeOff size={18} /> },
+        ]}
+      />
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col">
+      <div className="flex flex-col">
 
         {/* Filters Toolbar */}
-        <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="table-toolbar mb-1">
           {/* Search */}
           <div className="relative min-w-[200px] flex-1 max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={13} />
@@ -401,18 +388,18 @@ function InvestmentEducationContent() {
               </div>
               <div className="max-w-md">
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">
-                  {(error as any)?.status === 401 || (error as any)?.data?.statusCode === 401
+                  {isUnauthorized(error)
                     ? 'Permission denied'
                     : 'Failed to load investment overviews'}
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {(error as any)?.data?.statusMessage ||
+                  {errorMessage(error) ||
                     "You don't have permission to manage investment previews. Ask a Super Admin to grant access in Roles & Permissions."}
                 </p>
               </div>
               <button
                 onClick={() => refetch()}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
               >
                 <span>Retry Fetch</span>
               </button>
@@ -420,34 +407,29 @@ function InvestmentEducationContent() {
           ) : (
             <div className="overflow-x-auto">
               <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <thead>
                   <tr>
-                    <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">#</th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Module Code</th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">Title &amp; Overview</th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Risk</th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Capital</th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Returns</th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Withdrawals</th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Status</th>
-                    <th className="px-3 py-2 w-24 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">Actions</th>
+                    <th>Investment</th>
+                    <th>Risk</th>
+                    <th>What to expect</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-800 font-sans">
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-800 font-sans">
                   {isFetching ? (
                     <TableSkeletonRows rows={7} columns={EDUCATION_SKELETON_COLS} />
                   ) : filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="p-8">
+                      <td colSpan={5} className="p-8">
                         <EmptyState onCreateClick={openCreate} hasSearch={Boolean(searchQuery || typeFilter !== 'All' || riskFilter !== 'All' || statusFilter !== 'All')} />
                       </td>
                     </tr>
                   ) : (
-                    pageItems.map((item, idx) => (
+                    pageItems.map((item) => (
                       <EducationRow
                         key={item.id}
                         item={item}
-                        index={(currentPage - 1) * PAGE_SIZE + idx}
                         onView={() => router.push(`/dashboard/retail/education/${item.id}`)}
                         onEdit={() => openEdit(item)}
                         onDelete={() => setDeleteTarget(item)}
@@ -461,34 +443,8 @@ function InvestmentEducationContent() {
           )}
         </div>
 
-        {/* Pagination Footer */}
         {!isFetching && !isError && filtered.length > 0 && (
-          <div className="flex items-center justify-between px-3.5 py-2 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 mt-auto text-xs">
-            <span className="text-gray-500 font-mono text-[11px]">
-              Showing {((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)} of {totalCount} records
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500 font-mono text-[11px]">Page {currentPage} of {totalPages}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPageNumber(Math.max(1, currentPage - 1))}
-                  disabled={currentPage === 1}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Previous page"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  onClick={() => setPageNumber(Math.min(totalPages, currentPage + 1))}
-                  disabled={currentPage >= totalPages}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Next page"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          </div>
+          <Pager page={currentPage} pageSize={PAGE_SIZE} total={totalCount} onChange={setPageNumber} />
         )}
       </div>
 
@@ -762,7 +718,7 @@ function InvestmentEducationContent() {
             <button
               type="submit"
               disabled={isCreating || isUpdating}
-              className="px-2 py-3.5 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="px-2 py-3.5 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isCreating || isUpdating ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -828,138 +784,55 @@ function InvestmentEducationContent() {
 
 
 function EducationRow({
-  item, index, onView, onEdit, onDelete, onToggle,
+  item, onView, onEdit, onDelete, onToggle,
 }: {
   item: InvestmentEducation;
-  index: number;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: () => void;
 }) {
   const risk = (item.riskLevel || 'Low') as RiskLevel;
-  const meta = RISK_META[risk] ?? RISK_META['Low'];
-  const iconKey = item.code?.toLowerCase();
-  const icon = INVESTMENT_ICONS[iconKey ?? ''] ?? <BookOpen size={13} />;
 
   const formatModuleCode = (code?: string) => {
     if (!code) return '—';
     const found = EDUCATION_TYPES.find((t) => t.value === code);
     if (found) return found.label;
-    return code.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return humanizeEnum(code);
   };
 
-  const copyCode = () => {
-    if (item.code) {
-      navigator.clipboard.writeText(item.code);
-    }
-  };
 
   return (
-    <tr className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group">
-      {/* S/N */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-        #{index + 1}
-      </td>
-
-      {/* Module Code */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        <div className="flex items-center gap-1.5">
-          <span className="p-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 shrink-0">
-            {icon}
-          </span>
-          <div className="flex flex-col">
-            <span className="font-mono text-[11px] font-semibold text-gray-800 dark:text-gray-200">
-              {item.code ? item.code.toUpperCase() : '—'}
-            </span>
-            <span className="text-[10px] text-gray-400">
-              {formatModuleCode(item.code)}
-            </span>
+    <tr className="group">
+      <td className="min-w-[220px]">
+        <div className="flex items-center gap-3.5">
+          <div className="min-w-0">
+            <button onClick={onView} className="block max-w-[240px] cursor-pointer truncate text-left text-[15px] font-semibold text-gray-950 hover:text-[#961A1C] dark:text-white">
+              {item.title}
+            </button>
+            <p className="mt-0.5 text-[13px] text-gray-500">{formatModuleCode(item.code)}</p>
           </div>
         </div>
       </td>
-
-      {/* Title & Overview */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[200px]">
-        <button
-          onClick={onView}
-          className="font-medium text-xs text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block max-w-xs cursor-pointer"
-          title={item.title}
-        >
-          {item.title}
-        </button>
-        {(item.heroText || item.detailsText) && (
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 truncate max-w-xs mt-0.5">
-            {item.heroText || item.detailsText}
-          </p>
-        )}
+      <td className="whitespace-nowrap">
+        <Pill tone={riskBadge(item.riskLevel).tone}>{riskBadge(item.riskLevel).label}</Pill>
       </td>
-
-      {/* Risk Level */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${meta.bg} ${meta.color}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-          {item.riskLevel || 'Low'}
-        </span>
+      <td>
+        <div className="flex flex-col gap-1">
+          <Pill tone={item.capitalGuaranteed ? 'good' : 'warn'}>{item.capitalGuaranteed ? 'Capital guaranteed' : 'Capital at risk'}</Pill>
+          <Pill tone={item.returnsGuaranteed ? 'good' : 'off'}>{item.returnsGuaranteed ? 'Fixed returns' : 'Returns vary'}</Pill>
+          <Pill tone={item.withdrawalRestrictions ? 'warn' : 'off'}>{item.withdrawalRestrictions ? 'Withdrawals restricted' : 'Withdraw anytime'}</Pill>
+        </div>
       </td>
-
-      {/* Guaranteed Capital */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        {item.capitalGuaranteed ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400">
-            <Check size={11} className="stroke-[3]" /> Yes
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 dark:text-gray-400">
-            <X size={11} className="stroke-[2.5]" /> No
-          </span>
-        )}
+      <td className="whitespace-nowrap">
+        <LiveStatus live={item.isActive} offLabel="Draft" />
       </td>
-
-      {/* Guaranteed Returns */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        {item.returnsGuaranteed ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400">
-            <Check size={11} className="stroke-[3]" /> Yes
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 dark:text-gray-400">
-            <X size={11} className="stroke-[2.5]" /> No
-          </span>
-        )}
-      </td>
-
-      {/* Withdrawal Restrictions */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        {item.withdrawalRestrictions ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-amber-700 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-400">
-            Restricted
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400">
-            Flexible
-          </span>
-        )}
-      </td>
-
-      {/* Status */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${
-          item.isActive
-            ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400'
-            : 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400'
-        }`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${item.isActive ? 'bg-emerald-500' : 'bg-gray-400'}`} />
-          {item.isActive ? 'Active' : 'Draft'}
-        </span>
-      </td>
-
       {/* Sticky Right Actions Column */}
-      <td className="px-3 py-2 align-middle border-b border-gray-200 dark:border-gray-800 text-right whitespace-nowrap sticky right-0 bg-white dark:bg-gray-900 z-10 group-hover:bg-gray-50 dark:group-hover:bg-gray-850 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
+      <td className="text-right whitespace-nowrap">
         <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={onView}
-            className="text-[11px] font-medium text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-0.5 rounded border border-[#961A1C]/20 hover:border-[#961A1C]/40 transition-colors cursor-pointer"
+            className="btn-ink btn-ink--sm"
           >
             Details
           </button>
@@ -983,12 +856,6 @@ function EducationRow({
                   label: item.isActive ? 'Set to Draft' : 'Publish Overview',
                   icon: item.isActive ? <ToggleLeft size={13} /> : <ToggleRight size={13} />,
                   onClick: onToggle,
-                },
-                {
-                  key: 'copy',
-                  label: 'Copy Code',
-                  icon: <Copy size={13} />,
-                  onClick: copyCode,
                 },
                 {
                   type: 'divider',
@@ -1018,31 +885,6 @@ function EducationRow({
   );
 }
 
-function Pill({ active, label }: { active: boolean; label: string }) {
-  return (
-    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${active
-      ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400'
-      : 'bg-gray-100 dark:bg-gray-700/60 text-gray-400 line-through'
-      }`}>
-      {label}
-    </span>
-  );
-}
-
-function ActionBtn({
-  onClick, title, icon, hoverColor,
-}: { onClick: () => void; title: string; icon: React.ReactNode; hoverColor: string }) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={`p-1.5 rounded-md text-gray-400 ${hoverColor} transition-all`}
-    >
-      {icon}
-    </button>
-  );
-}
-
 function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; hasSearch: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 gap-4 text-gray-400">
@@ -1060,7 +902,7 @@ function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; h
       {!hasSearch && (
         <button
           onClick={onCreateClick}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg shadow-sm transition"
+          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-lg shadow-sm transition"
         >
           <Plus size={14} /> Create First Overview
         </button>
@@ -1069,29 +911,3 @@ function EmptyState({ onCreateClick, hasSearch }: { onCreateClick: () => void; h
   );
 }
 
-function SectionLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="text-[#961A1C]">{icon}</div>
-      <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{text}</span>
-    </div>
-  );
-}
-
-function FieldWrapper({
-  label, children, error, hint,
-}: { label: string; children: React.ReactNode; error?: string; hint?: string }) {
-  return (
-    <div>
-      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">{label}</label>
-      {children}
-      {hint && !error && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
-      {error && <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1"><AlertCircle size={11} /> {error}</p>}
-    </div>
-  );
-}
-
-function inputCls(hasError: boolean) {
-  return `w-full bg-gray-50 dark:bg-gray-800/60 text-gray-900 dark:text-white border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#961A1C] transition ${hasError ? 'border-red-400 dark:border-red-600' : 'border-gray-200 dark:border-gray-700'
-    }`;
-}

@@ -1,7 +1,11 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/PageHeader';
 import React, { useState, useMemo } from 'react';
-import { Drawer, Switch, Modal, Pagination } from 'antd';
+import { Drawer, Switch, Pagination } from 'antd';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { errorMessage } from '@/lib/apiError';
+import { listFrom } from '@/lib/listFrom';
 import {
   Plus, Pencil, Trash2, Loader2, AlertCircle,
   RefreshCw, Check, Search
@@ -43,32 +47,25 @@ function PortfolioSettingsContent() {
     <div className="space-y-4 pb-12 w-full font-sans">
       
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Portfolio Settings
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Manage portfolio risk categories, duration terms, and yield parameters for retail investors
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Portfolio settings"
+        description="The risk categories and lock-in durations customers choose from when they invest."
+        actions={
           <button
             type="button"
             onClick={() => {
               void Promise.all([refetchCategories(), refetchDurations()]);
             }}
             disabled={isCatFetching || isDurFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
-            <RefreshCw size={13} className={isCatFetching || isDurFetching ? 'animate-spin' : ''} />
-            <span>Refresh</span>
+            <RefreshCw size={14} className={isCatFetching || isDurFetching ? 'animate-spin' : ''} /> Refresh
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Main Tabbed Container */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 flex flex-col overflow-hidden">
 
         {/* Tab Header */}
         <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 px-4 pt-2 gap-6 bg-gray-50/50 dark:bg-gray-900">
@@ -122,10 +119,7 @@ function CategoriesTab() {
   const [deleteItem, { isLoading: isDeleting }] = useDeletePortfolioCategoryMutation();
 
   const rawData = data?.data;
-  const items: PortfolioCategory[] = Array.isArray(rawData)
-    ? rawData
-    : Array.isArray((rawData as any)?.items) ? (rawData as any).items
-    : Array.isArray((rawData as any)?.data) ? (rawData as any).data : [];
+  const items = useMemo(() => listFrom<PortfolioCategory>(rawData), [rawData]);
 
   const maxOrder = useMemo(() => {
     if (items.length === 0) return 0;
@@ -183,8 +177,8 @@ function CategoriesTab() {
         toast.success('Portfolio category updated successfully.', 'Updated');
       }
       setDrawerMode(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Operation failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Operation failed.', 'Error');
     }
   }
 
@@ -194,8 +188,8 @@ function CategoriesTab() {
       await deleteItem(deleteTarget.id).unwrap();
       toast.success(`"${deleteTarget.name}" deleted.`, 'Deleted');
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -223,7 +217,7 @@ function CategoriesTab() {
           </button>
           <button
             onClick={openCreate}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-lg transition cursor-pointer"
           >
             <Plus size={14} /> New Category
           </button>
@@ -250,9 +244,8 @@ function CategoriesTab() {
           </div>
         ) : (
           <table className="platform-table w-full text-left text-xs border-collapse">
-            <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500 uppercase tracking-wider">
+            <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500">
               <tr>
-                <th className="px-5 py-3">S/N</th>
                 <th className="px-5 py-3">Category Code</th>
                 <th className="px-5 py-3">Category Name</th>
                 <th className="px-5 py-3 text-center">Status</th>
@@ -260,12 +253,8 @@ function CategoriesTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
-              {paginated.map((item, idx) => (
+              {paginated.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-700/30 transition-colors">
-                  <td className="px-5 py-3.5 font-mono text-gray-500">
-                    #{(pageNumber - 1) * pageSize + idx + 1}
-                  </td>
-
                   <td className="px-5 py-3.5">
                     <span className="font-mono text-xs font-semibold text-[#961A1C] bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded border border-red-200 dark:border-red-900">
                       {item.code}
@@ -389,7 +378,7 @@ function CategoriesTab() {
           <button
             type="submit"
             disabled={isCreating || isUpdating}
-            className="w-full py-2.5 bg-[#961A1C] text-white font-semibold text-xs rounded-lg hover:bg-[#7a1517] transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+            className="w-full py-2.5 bg-gray-950 text-white font-semibold text-xs rounded-lg hover:bg-gray-800 transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
           >
             {isCreating || isUpdating ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
             <span>{drawerMode === 'create' ? 'Create Category' : 'Save Changes'}</span>
@@ -398,17 +387,16 @@ function CategoriesTab() {
       </Drawer>
 
       {/* Delete confirmation */}
-      <Modal
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
+        title="Delete this category?"
+        message={`"${deleteTarget?.name ?? 'This item'}" will be removed. This cannot be undone.`}
+        confirmText="Delete category"
+        danger
+        loading={isDeleting}
+        onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
-        footer={null}
-        width={380}
-        centered
-      >
-        <div className="py-2 text-xs text-gray-600 dark:text-gray-300">
-          Are you sure you want to delete <strong>&ldquo;{deleteTarget?.name}&rdquo;</strong>?
-        </div>
-      </Modal>
+      />
     </div>
   );
 }
@@ -435,10 +423,7 @@ function DurationsTab() {
   const [deleteItem, { isLoading: isDeleting }] = useDeletePortfolioDurationMutation();
 
   const rawData = data?.data;
-  const items: PortfolioDuration[] = Array.isArray(rawData)
-    ? rawData
-    : Array.isArray((rawData as any)?.items) ? (rawData as any).items
-    : Array.isArray((rawData as any)?.data) ? (rawData as any).data : [];
+  const items = useMemo(() => listFrom<PortfolioDuration>(rawData), [rawData]);
 
   const maxOrder = useMemo(() => {
     if (items.length === 0) return 0;
@@ -504,8 +489,8 @@ function DurationsTab() {
         toast.success('Duration option updated successfully.', 'Updated');
       }
       setDrawerMode(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Operation failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Operation failed.', 'Error');
     }
   }
 
@@ -515,8 +500,8 @@ function DurationsTab() {
       await deleteItem(deleteTarget.id).unwrap();
       toast.success(`"${deleteTarget.label}" deleted.`, 'Deleted');
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -544,7 +529,7 @@ function DurationsTab() {
           </button>
           <button
             onClick={openCreate}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-lg transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-lg transition cursor-pointer"
           >
             <Plus size={14} /> New Duration
           </button>
@@ -571,9 +556,8 @@ function DurationsTab() {
           </div>
         ) : (
           <table className="platform-table w-full text-left text-xs border-collapse">
-            <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500 uppercase tracking-wider">
+            <thead className="bg-gray-50/80 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 font-semibold text-gray-500">
               <tr>
-                <th className="px-5 py-3">S/N</th>
                 <th className="px-5 py-3">Label & Tenure</th>
                 <th className="px-5 py-3">Expected Return Range</th>
                 <th className="px-5 py-3 text-center">Early Exit Penalty</th>
@@ -582,12 +566,8 @@ function DurationsTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
-              {paginated.map((item, idx) => (
+              {paginated.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-700/30 transition-colors">
-                  <td className="px-5 py-3.5 font-mono text-gray-500">
-                    #{(pageNumber - 1) * pageSize + idx + 1}
-                  </td>
-
                   <td className="px-5 py-3.5">
                     <span className="font-semibold text-sm text-gray-900 dark:text-white block">
                       {item.label}
@@ -780,7 +760,7 @@ function DurationsTab() {
           <button
             type="submit"
             disabled={isCreating || isUpdating}
-            className="w-full py-2.5 bg-[#961A1C] text-white font-semibold text-xs rounded-lg hover:bg-[#7a1517] transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+            className="w-full py-2.5 bg-gray-950 text-white font-semibold text-xs rounded-lg hover:bg-gray-800 transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
           >
             {isCreating || isUpdating ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
             <span>{drawerMode === 'create' ? 'Create Duration' : 'Save Changes'}</span>
@@ -789,17 +769,16 @@ function DurationsTab() {
       </Drawer>
 
       {/* Delete confirmation */}
-      <Modal
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
+        title="Delete this duration?"
+        message={`"${deleteTarget?.label ?? 'This item'}" will be removed. This cannot be undone.`}
+        confirmText="Delete duration"
+        danger
+        loading={isDeleting}
+        onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
-        footer={null}
-        width={380}
-        centered
-      >
-        <div className="py-2 text-xs text-gray-600 dark:text-gray-300">
-          Are you sure you want to delete <strong>&ldquo;{deleteTarget?.label}&rdquo;</strong>?
-        </div>
-      </Modal>
+      />
     </div>
   );
 }

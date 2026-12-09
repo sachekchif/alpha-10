@@ -1,5 +1,5 @@
-import OperationalOverview from '@/components/dashboard/OperationalOverview';
+import RetailOverview from '@/components/dashboard/overview/RetailOverview';
 
-export default function RetailDashboardPage() {
-  return <OperationalOverview scope="retail" />;
+export default function RetailHomePage() {
+  return <RetailOverview />;
 }

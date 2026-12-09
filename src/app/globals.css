@@ -297,52 +297,60 @@ textarea:focus-visible {
   overflow-x: auto;
 }
 
+/* Record tables: one rounded card, a tinted header and hairline-divided rows. */
 .platform-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid rgb(229 231 235 / 0.8);
+  border-radius: 16px;
+  background: #fff;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 
-.platform-table thead {
-  background: rgb(243 244 246 / 75%);
-  color: #4b5563;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.025em;
-  text-transform: none;
-}
+.platform-table thead { font-family: inherit !important; }
 
 .platform-table th {
-  padding: 8px 12px;
-  border-right: 1px solid var(--admin-border);
-  border-bottom: 1px solid var(--admin-border);
-  font-weight: 500;
+  padding: 13px 14px;
+  border: 0;
+  border-bottom: 1px solid #f1dede;
+  background: #fbecec !important;
+  color: #7a1517;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
+  box-shadow: none !important;
 }
 
 .platform-table td {
-  padding: 8px 12px;
-  border-right: 1px solid var(--admin-border);
-  border-bottom: 1px solid var(--admin-border);
+  padding: 14px;
+  border: 0;
+  border-bottom: 1px solid #f1f1f4;
   vertical-align: middle;
+  background: #fff;
+  transition: background-color 120ms;
 }
+.platform-table tbody tr:last-child td { border-bottom: 0; }
+.platform-table tbody tr:hover td { background: #fdf6f6; }
 
-.platform-table th:last-child,
-.platform-table td:last-child {
-  border-right: 0;
-}
+/* Cells were written with 10-12px text; lift it to a readable size. */
+.platform-table td .text-xs,
+.platform-table td [class*='text-[11px]'] { font-size: 13px; line-height: 1.45; }
 
-.platform-table tbody tr:hover {
-  background: rgb(239 246 255 / 20%);
-}
+/* The strip of search and filters above a record table. */
+.table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.table-toolbar input { height: 38px; border-radius: 10px !important; font-size: 13px !important; }
+.table-toolbar .ant-select { height: 38px; min-width: 140px; border-radius: 10px !important; }
+.table-toolbar .ant-select-selector { border-radius: 10px !important; }
 
 .dark .platform-table {
   color: #d1d5db;
 }
 
 .dark .platform-table thead {
-  background: rgb(31 41 55 / 80%);
+  background: transparent;
   color: #9ca3af;
 }
 
@@ -396,3 +404,104 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Tables: open, quiet, readable. Applies to every antd table. ───────── */
+.ant-table-wrapper .ant-table { background: transparent; font-size: 14px; }
+.ant-table-wrapper .ant-table-thead > tr > th,
+.ant-table-wrapper .ant-table-thead > tr > td {
+  background: transparent;
+  color: #6b7280;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 12px 16px;
+  border-bottom: 1px solid #ececf0;
+}
+.ant-table-wrapper .ant-table-thead > tr > th::before { display: none !important; }
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f1f1f4;
+  font-variant-numeric: tabular-nums;
+}
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td { background: #faf8f8; }
+.ant-table-wrapper .ant-table-container { border-radius: 16px; }
+.ant-pagination { padding: 0 8px; }
+
+/* Roomier rows and a clear hover so a table reads as a list of people, not a grid. */
+.ant-table-wrapper .ant-table-tbody > tr > td { padding-top: 16px; padding-bottom: 16px; }
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row { transition: background-color 120ms; }
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td { background: #fbf6f6; }
+.ant-table-wrapper .ant-table-thead > tr > th { font-size: 13px; letter-spacing: 0; }
+.ant-table-wrapper .ant-table-pagination.ant-pagination { margin: 16px 16px 12px; }
+
+/* Every antd table is a card, so pages never need to wrap one themselves. */
+.ant-table-wrapper {
+  background: #fff;
+  border: 1px solid rgb(229 231 235 / 0.8);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ant-table-wrapper .ant-table-container { border-radius: 0; }
+
+
+/* Solid black action buttons, used for the main action on a row or a page. */
+.btn-ink,
+.btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms, box-shadow 140ms, transform 140ms;
+}
+.btn-ink { background: #0c0c0e; color: #fff !important; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
+.btn-ink:hover:not(:disabled) { background: #26262b; box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.45); }
+.btn-ink:active:not(:disabled) { transform: translateY(1px); }
+.btn-quiet { border: 1px solid #e4e4e9; background: #fff; color: #0c0c0e; }
+.btn-quiet:hover:not(:disabled) { border-color: #0c0c0e; }
+.btn-quiet--danger { color: #b4232a; }
+.btn-quiet--danger:hover:not(:disabled) { border-color: #b4232a; }
+.btn-ink:disabled,
+.btn-quiet:disabled { opacity: 0.5; cursor: default; }
+.btn-ink--sm { padding: 6px 12px; border-radius: 8px; font-size: 12.5px; }
+
+/* Pagination: clear, with the current page in solid black. */
+.ant-pagination .ant-pagination-item { border-radius: 10px; border: 1px solid transparent; font-weight: 600; }
+.ant-pagination .ant-pagination-item-active { background: #0c0c0e; border-color: #0c0c0e; }
+.ant-pagination .ant-pagination-item-active a { color: #fff !important; }
+.ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.ant-pagination .ant-pagination-next .ant-pagination-item-link { border: 1px solid #e4e4e9; border-radius: 10px; }
+.ant-pagination-total-text { color: #6b7280; font-size: 13px; margin-right: auto; }
+.ant-table-wrapper .ant-pagination { display: flex; align-items: center; width: calc(100% - 32px); justify-content: flex-end; }
+
+/* Pages built on AdminPageShell (bill payments, transactions) take the same look as the other pages. */
+.admin-page { gap: 20px; }
+.admin-page__title { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.admin-page__description { margin-top: 8px; font-size: 14px; }
+.admin-panel { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.admin-panel__header { padding: 0 0 12px; border: 0; }
+.admin-panel__title { font-size: 16px; font-weight: 700; }
+.admin-panel__body { padding: 0; }
+.admin-metric,
+.admin-metric:hover,
+.dark .admin-metric { border: 0; border-radius: 16px; background: #961a1c; color: #fff; padding: 16px 8px; box-shadow: none; }
+.admin-metric:nth-of-type(2) { background: #0f8a5f; }
+.admin-metric:nth-of-type(3) { background: #c2410c; }
+.admin-metric:nth-of-type(4) { background: #2f4ce0; }
+.admin-metric__accent { display: none; }
+.admin-metric__label,
+.dark .admin-metric__label,
+.admin-metric__value,
+.dark .admin-metric__value { color: #fff; }
+.admin-metric__value { font-family: inherit; font-size: 32px; font-weight: 700; }
+.admin-metric__icon { background: transparent; color: #fff; }
+.admin-metric__detail { border-top: 0; color: rgb(255 255 255 / 0.85); font-size: 12px; }
+.admin-metric__detail--error { color: #fff; }
+
+.ant-switch.ant-switch-checked,
+.ant-switch.ant-switch-checked:hover:not(.ant-switch-disabled) { background: #961a1c; }

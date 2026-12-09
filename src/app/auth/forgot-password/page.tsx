@@ -1,5 +1,6 @@
 'use client';
 
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Mail, AlertCircle } from 'lucide-react';
@@ -44,7 +45,8 @@ function ForgotPasswordContent() {
       const notifyMsg = result.statusMessage || 'Password reset instructions dispatched to your inbox.';
       toast.success(notifyMsg, 'Email Sent');
       router.push(`/auth/check-email?email=${encodeURIComponent(email)}`);
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg =
         err?.data?.statusMessage ||
         err?.data?.message ||

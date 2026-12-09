@@ -119,6 +119,27 @@ export interface UpdateRetailProfileRequest {
   addressCountry?: string;
 }
 
+/**
+ * What GET /retail/users/{id} really returns: a nested summary, not a flat user.
+ * See docs/superpowers/specs/2026-12-09-retail-api-fields.md
+ */
+export interface RetailUserSummary {
+  profile?: RetailUser;
+  kycStatus?: KycStatus | null;
+  customerId?: string;
+  notificationPreferences?: Record<string, unknown>;
+  wallet?: Wallet;
+  customerAccount?: {
+    id?: string;
+    customerId?: string;
+    primaryEmail?: string;
+    phoneNumber?: string;
+    accountOfficerName?: string;
+    accountOfficerId?: string;
+  };
+  virtualAccount?: { id?: string; vNuban?: string; accountName?: string; status?: string };
+}
+
 export interface RetailUserFullRecord extends RetailUser {
   profile?: RetailUser;
   kyc?: KycProfile;
@@ -176,12 +197,68 @@ export interface KycProfile {
   updatedAt?: string;
 }
 
+export interface LedgerSummary {
+  totals: { kind: string; status: string; currency: string; count: number; total: number }[];
+  needsReviewCount: number;
+}
+
+export interface AwaitingApprovalItem {
+  id: string;
+  reference?: string;
+  category?: string;
+  transactionType?: string;
+  amount: number;
+  currency: string;
+  description?: string;
+  transactionDate: string;
+  pendingForHours?: number;
+  needsReview?: boolean;
+  autoSettles?: boolean;
+  customer?: { id?: string; name?: string } | null;
+}
+
+export interface AwaitingApprovalPage {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totals: { currency: string; count: number; total: number }[];
+  items: AwaitingApprovalItem[];
+}
+
+export interface LedgerTransactionRecord {
+  id: string;
+  customerId?: string;
+  userId?: string;
+  category?: string;
+  transactionType?: string;
+  status?: string;
+  debitAccount?: string | null;
+  debitAccountName?: string | null;
+  creditAccount?: string | null;
+  creditAccountName?: string | null;
+  amount: number;
+  currency?: string | null;
+  fundAccountId?: string | null;
+  description?: string | null;
+  reference?: string;
+  externalReference?: string | null;
+  transactionDate: string;
+}
+
+export interface LedgerTransactionDetail {
+  transaction: LedgerTransactionRecord;
+  customer?: { id?: string; name?: string; email?: string; phoneNumber?: string } | null;
+  kind?: string;
+  needsReview?: boolean;
+  relatedTransactions?: LedgerTransactionRecord[];
+}
+
 export interface PendingKycItem {
   profile?: RetailUser;
   kyc?: KycProfile;
 }
 
-export interface UpdateRetailKycRequest extends Partial<KycProfile> {}
+export type UpdateRetailKycRequest = Partial<KycProfile>;
 
 export interface KycDocument {
   id?: string;
@@ -231,6 +308,17 @@ export interface IdentityValidation {
 export interface RiskProfile {
   id?: string;
   userId?: string;
+  /** Politically exposed person. */
+  isPep?: boolean;
+  /** Enhanced due diligence. Note the API returns these two in snake_case. */
+  edd_required?: boolean;
+  edd_remarks?: string | null;
+  risk_appetite?: string;
+  investment_horizon?: string;
+  version?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  /** Older shape, kept so existing screens still compile. */
   riskScore?: number;
   riskCategory?: string;
   assessmentDate?: string;
@@ -520,7 +608,7 @@ export interface TransferBeneficiary {
   bankName?: string;
   bankCode?: string;
   createdAt?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface TransferBank {
@@ -619,19 +707,51 @@ export interface SymplusCustomer {
   remarks?: string;
 }
 
-export interface UpdateSymplusRetailCustomerRequest extends Partial<SymplusCustomer> {}
+export type UpdateSymplusRetailCustomerRequest = Partial<SymplusCustomer>;
 
+/** GET /retail/users/{id}/networth: observed shape, snake_case rows come straight from Symplus. */
 export interface SymplusNetworth {
   customerId?: string;
+  netWorthAmount?: number;
+  positions?: Array<{
+    module_name?: string;
+    customer_id?: string;
+    currency_id?: string;
+    currency_name?: string;
+    net_worth_amount?: number;
+    session_id?: string;
+  }>;
+  /** Older guesses, kept so existing screens still compile. They are not returned by the API. */
   cashBalance?: number;
   investmentsBalance?: number;
   totalNetworth?: number;
   currency?: string;
 }
 
+/** GET /retail/users/{id}/position: observed shape. */
 export interface SymplusPosition {
   customerId?: string;
+  positions?: Array<{
+    customer_id?: string;
+    customer_name?: string;
+    product_id?: string;
+    product_name?: string;
+    account_id?: string;
+    currency_id?: string;
+    currency_name?: string;
+    current_balance?: number;
+    current_value?: number;
+    session_id?: string;
+  }>;
+  /** Older guess, not returned by the API. */
   assets?: Array<{ assetType?: string; marketValue?: number; costBasis?: number }>;
+}
+
+/** GET /retail/users/{id}/portfolio/groups: observed shape (the API returns an object, not an array). */
+export interface PortfolioGroupsPayload {
+  currency?: string;
+  total?: number;
+  groups?: Array<{ code?: string; title?: string; currentValue?: number; investmentCount?: number }>;
 }
 
 // ─── Fixed Returns ──────────────────────────────────────────────────────────
@@ -682,7 +802,7 @@ export interface BondHolding {
   yieldToMaturity?: number;
   accruedInterest?: number;
   status?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 // ─── Portfolio Groups ───────────────────────────────────────────────────────
@@ -692,9 +812,9 @@ export interface PortfolioGroup {
   totalAmount?: number;
   currency?: string;
   count?: number;
-  holdings?: any[];
-  performance?: any;
-  [key: string]: any;
+  holdings?: unknown[];
+  performance?: unknown;
+  [key: string]: unknown;
 }
 
 // ─── PEP Reviews ────────────────────────────────────────────────────────────
@@ -708,7 +828,7 @@ export interface PepReview {
   profile?: RetailUser;
   kyc?: KycProfile;
   nextOfKin?: NextOfKin[];
-  riskAnswers?: any;
+  riskAnswers?: unknown;
   remarks?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -733,6 +853,7 @@ export const retailApi = createApi({
     },
   }),
   tagTypes: [
+    'RetailLedger',
     'RetailUsers',
     'RetailUser',
     'RetailUserFull',
@@ -791,7 +912,7 @@ export const retailApi = createApi({
       providesTags: ['RetailUsers'],
     }),
 
-    getRetailUserById: builder.query<ApiResponse<RetailUser>, string>({
+    getRetailUserById: builder.query<ApiResponse<RetailUserSummary>, string>({
       query: (id) => `/retail/users/${id}`,
       providesTags: (_result, _error, id) => [{ type: 'RetailUser', id }],
     }),
@@ -926,6 +1047,26 @@ export const retailApi = createApi({
     }),
 
     // ── KYC Endpoints ────────────────────────────────────────────────────────
+    getLedgerSummary: builder.query<ApiResponse<LedgerSummary>, void>({
+      query: () => '/retail/transactions/summary',
+      providesTags: ['RetailLedger'],
+    }),
+    getAwaitingApproval: builder.query<ApiResponse<AwaitingApprovalPage>, string | void>({
+      query: (qs) => `/retail/transactions/awaiting-approval?${qs || 'Page=1&PageSize=5'}`,
+      providesTags: ['RetailLedger'],
+    }),
+    getLedgerTransaction: builder.query<ApiResponse<LedgerTransactionDetail>, string>({
+      query: (id) => `/retail/transactions/${id}`,
+      providesTags: ['RetailLedger'],
+    }),
+    approveLedgerTransaction: builder.mutation<ApiResponse<unknown>, { id: string; remarks?: string }>({
+      query: ({ id, remarks }) => ({ url: `/retail/transactions/${id}/approve`, method: 'POST', body: { remarks: remarks || null } }),
+      invalidatesTags: ['RetailLedger'],
+    }),
+    rejectLedgerTransaction: builder.mutation<ApiResponse<unknown>, { id: string; remarks?: string }>({
+      query: ({ id, remarks }) => ({ url: `/retail/transactions/${id}/reject`, method: 'POST', body: { remarks: remarks || null } }),
+      invalidatesTags: ['RetailLedger', 'CashAccounts'],
+    }),
     getPendingKyc: builder.query<ApiResponse<PendingKycItem[] | KycProfile[] | { items?: KycProfile[]; data?: KycProfile[] }>, void>({
       query: () => '/retail/users/kyc/pending',
       providesTags: ['PendingKyc'],
@@ -1399,6 +1540,11 @@ export const retailApi = createApi({
 });
 
 export const {
+  useGetLedgerSummaryQuery,
+  useGetAwaitingApprovalQuery,
+  useGetLedgerTransactionQuery,
+  useApproveLedgerTransactionMutation,
+  useRejectLedgerTransactionMutation,
   // Customers
   useGetRetailUsersQuery,
   useGetRetailUserByIdQuery,

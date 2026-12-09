@@ -1,25 +1,13 @@
 'use client';
 
+import { RefreshCw, Plus, Layers, Eye, EyeOff, Search, LayoutGrid, List, AlertCircle, FolderTree, Loader2, Check, Trash2, Pencil, MoreHorizontal } from 'lucide-react';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import { Tile, LiveStatus } from '@/components/ui/Record';
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
-import {
-  FolderTree,
-  Plus,
-  Search,
-  ChevronRight,
-  ChevronLeft,
-  Loader2,
-  AlertCircle,
-  RefreshCw,
-  Pencil,
-  Trash2,
-  Check,
-  MoreHorizontal,
-  Eye,
-  Copy,
-  LayoutGrid,
-  List,
-} from 'lucide-react';
+import {  } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetLearnTopicsQuery,
@@ -32,12 +20,13 @@ import {
 import { useToast } from '@/auth/components/ToastContainer';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
 
-function extractTopics(data: any): LearnTopic[] {
+function extractTopics(data: unknown): LearnTopic[] {
   if (!data) return [];
-  const raw = data.data !== undefined ? data.data : data;
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.data)) return raw.data;
+  const outer = data as { data?: unknown };
+  const raw = (outer.data !== undefined ? outer.data : data) as Record<string, unknown> | unknown[];
+  if (Array.isArray(raw)) return raw as LearnTopic[];
+  if (Array.isArray(raw?.items)) return raw.items as LearnTopic[];
+  if (Array.isArray(raw?.data)) return raw.data as LearnTopic[];
   return [];
 }
 
@@ -50,11 +39,9 @@ const emptyTopicForm = (): CreateLearnTopicRequest => ({
 });
 
 const TOPICS_SKELETON_COLS: TableSkeletonCol[] = [
-  { type: 'number', align: 'center', width: 'w-6' },
-  { type: 'avatar', width: 'w-24' },
-  { type: 'text', width: 'w-56' },
-  { type: 'badge', align: 'center', width: 'w-14' },
-  { type: 'actions', align: 'right', stickyRight: true, width: 'w-20' },
+  { type: 'avatar' },
+  { type: 'badge' },
+  { type: 'actions' },
 ];
 
 export default function TopicsManagementPage() {
@@ -113,7 +100,6 @@ function TopicsManagementContent() {
   }, [topics, searchQuery, statusFilter]);
 
   const totalCount = filteredTopics.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const paginatedTopics = useMemo(() => {
     const start = (pageNumber - 1) * PAGE_SIZE;
     return filteredTopics.slice(start, start + PAGE_SIZE);
@@ -172,7 +158,8 @@ function TopicsManagementContent() {
       }
       setDrawerMode(null);
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg = err?.data?.statusMessage || err?.data?.message || err?.data?.title || 'An error occurred while saving topic.';
       toast.error(msg, 'Save Failed');
     }
@@ -195,7 +182,8 @@ function TopicsManagementContent() {
         'Status Updated'
       );
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       toast.error('Failed to update topic status.', 'Update Error');
     }
   };
@@ -208,7 +196,8 @@ function TopicsManagementContent() {
       toast.success(`Topic "${deleteTarget.title}" deleted successfully.`, 'Topic Deleted');
       setDeleteTarget(null);
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg =
         err?.data?.statusMessage ||
         err?.data?.message ||
@@ -221,38 +210,40 @@ function TopicsManagementContent() {
 
   return (
     <div className="space-y-4 pb-12 w-full font-sans">
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Topics Management
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Organize educational content into structured categories and filtering taxonomies
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
+      <Hero
+        title="Topics Management"
+        subtitle="Organize educational content into structured categories and filtering taxonomies"
+        loading={isFetching && topics.length === 0}
+        error={isError}
+        actions={
+          <>
+            <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
+            className="btn-quiet"
           >
             <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
           <button
             onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-xs transition cursor-pointer"
+            className="btn-ink"
           >
             <Plus size={14} /> Add Topic
           </button>
-        </div>
-      </div>
+          </>
+        }
+        stats={[
+          { label: 'Topics', value: topics.length, hint: 'Everything in the library', icon: <Layers size={18} /> },
+          { label: 'Live in the app', value: topics.filter((x) => x.isActive).length, hint: 'Customers can see these now', icon: <Eye size={18} /> },
+          { label: 'Hidden', value: topics.filter((x) => !x.isActive).length, hint: 'Drafts and switched-off topics', icon: <EyeOff size={18} /> },
+        ]}
+      />
 
       {/* ── Main Content Card (Audit Ledger Style) ────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden flex flex-col">
+      <div className="flex flex-col">
         {/* Filters Toolbar */}
-        <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="table-toolbar mb-1">
           {/* Search */}
           <div className="relative min-w-[200px] flex-1 max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={13} />
@@ -339,13 +330,13 @@ function TopicsManagementContent() {
                   Failed to load topics
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {(error as any)?.data?.statusMessage ||
+                  {(error as ApiFailure | undefined)?.data?.statusMessage ||
                     'An error occurred while fetching topic taxonomy records.'}
                 </p>
               </div>
               <button
                 onClick={() => refetch()}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
               >
                 <span>Retry Fetch</span>
               </button>
@@ -381,11 +372,10 @@ function TopicsManagementContent() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {paginatedTopics.map((topic, idx) => (
+                  {paginatedTopics.map((topic) => (
                     <TopicCard
                       key={topic.id}
                       topic={topic}
-                      index={(pageNumber - 1) * PAGE_SIZE + idx}
                       onView={() => setViewTopic(topic)}
                       onEdit={() => handleOpenEdit(topic)}
                       onDelete={() => setDeleteTarget(topic)}
@@ -399,23 +389,11 @@ function TopicsManagementContent() {
             /* ── Table View ─────────────────────────────────────────────────── */
             <div className="overflow-x-auto">
               <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <thead>
                   <tr>
-                    <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
-                      #
-                    </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Topic Code / Slug
-                    </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700">
-                      Topic Title &amp; Description
-                    </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
-                      Status
-                    </th>
-                    <th className="px-3 py-2 w-24 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                      Actions
-                    </th>
+                    <th>Topic</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-800 font-sans">
@@ -423,7 +401,7 @@ function TopicsManagementContent() {
                     <TableSkeletonRows rows={7} columns={TOPICS_SKELETON_COLS} />
                   ) : filteredTopics.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center">
+                      <td colSpan={3} className="p-8 text-center">
                         <FolderTree className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">No topics found</h4>
                         <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
@@ -434,11 +412,10 @@ function TopicsManagementContent() {
                       </td>
                     </tr>
                   ) : (
-                    paginatedTopics.map((topic, idx) => (
+                    paginatedTopics.map((topic) => (
                       <TopicRow
                         key={topic.id}
                         topic={topic}
-                        index={(pageNumber - 1) * PAGE_SIZE + idx}
                         onView={() => setViewTopic(topic)}
                         onEdit={() => handleOpenEdit(topic)}
                         onDelete={() => setDeleteTarget(topic)}
@@ -452,36 +429,8 @@ function TopicsManagementContent() {
           )}
         </div>
 
-        {/* Pagination Footer */}
         {!isFetching && !isError && filteredTopics.length > 0 && (
-          <div className="flex items-center justify-between px-3.5 py-2 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 mt-auto text-xs">
-            <span className="text-gray-500 font-mono text-[11px]">
-              Showing {(pageNumber - 1) * PAGE_SIZE + 1}–{Math.min(pageNumber * PAGE_SIZE, totalCount)} of {totalCount} records
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500 font-mono text-[11px]">
-                Page {pageNumber} of {totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                  disabled={pageNumber === 1}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Previous page"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                  disabled={pageNumber >= totalPages}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors cursor-pointer"
-                  title="Next page"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          </div>
+          <Pager page={pageNumber} pageSize={PAGE_SIZE} total={totalCount} onChange={setPageNumber} />
         )}
       </div>
 
@@ -560,7 +509,7 @@ function TopicsManagementContent() {
             <div className="p-3 rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider block">
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400 block">
                     Active Status
                   </span>
                   <p className="text-[11px] text-gray-600 dark:text-gray-300 mt-0.5">
@@ -579,7 +528,7 @@ function TopicsManagementContent() {
             <button
               type="submit"
               disabled={isCreating || isUpdating}
-              className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isCreating || isUpdating ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -619,7 +568,7 @@ function TopicsManagementContent() {
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Delete Topic</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Are you sure you want to delete{' '}
-            <strong className="text-gray-800 dark:text-gray-200">"{deleteTarget?.title}"</strong>?
+            <strong className="text-gray-800 dark:text-gray-200">&ldquo;{deleteTarget?.title}&rdquo;</strong>?
             This action cannot be undone.
           </p>
           {deleteError && (
@@ -637,7 +586,7 @@ function TopicsManagementContent() {
             <button
               onClick={handleDelete}
               disabled={isDeleting}
-              className="px-3 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isDeleting && <Loader2 size={13} className="animate-spin" />}
               <span>Delete</span>
@@ -651,91 +600,39 @@ function TopicsManagementContent() {
 
 function TopicRow({
   topic,
-  index,
   onView,
   onEdit,
   onDelete,
   onToggle,
 }: {
   topic: LearnTopic;
-  index: number;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: () => void;
 }) {
-  const copyCode = () => {
-    if (topic.code) {
-      navigator.clipboard.writeText(topic.code);
-    }
-  };
 
   return (
-    <tr className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group">
-      {/* S/N */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-        #{index + 1}
-      </td>
-
-      {/* Topic Code */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        <div className="flex items-center gap-1.5">
-          <span className="p-1 rounded bg-gray-100 dark:bg-gray-800 text-[#961A1C] shrink-0">
-            <FolderTree size={13} />
-          </span>
-          <span className="font-mono text-[11px] font-semibold text-gray-800 dark:text-gray-200">
-            {topic.code}
-          </span>
-          <button
-            onClick={copyCode}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-            title="Copy Code"
-          >
-            <Copy size={11} />
-          </button>
+    <tr className="group">
+      <td className="min-w-[190px]">
+        <div className="flex items-center gap-3.5">
+          <div className="min-w-0">
+            <button onClick={onView} className="block max-w-[240px] cursor-pointer truncate text-left text-[15px] font-semibold text-gray-950 hover:text-[#961A1C] dark:text-white">
+              {topic.title}
+            </button>
+            {topic.description && <p className="mt-0.5 max-w-[240px] truncate text-[13px] text-gray-500">{topic.description}</p>}
+          </div>
         </div>
       </td>
-
-      {/* Title & Description */}
-      <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[200px]">
-        <button
-          onClick={onView}
-          className="font-medium text-xs text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block max-w-sm cursor-pointer"
-          title={topic.title}
-        >
-          {topic.title}
-        </button>
-        {topic.description && (
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 truncate max-w-sm mt-0.5">
-            {topic.description}
-          </p>
-        )}
+      <td className="whitespace-nowrap">
+        <LiveStatus live={topic.isActive} offLabel="Hidden" />
       </td>
-
-      {/* Status */}
-      <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-        <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${
-            topic.isActive
-              ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400'
-              : 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400'
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              topic.isActive ? 'bg-emerald-500' : 'bg-gray-400'
-            }`}
-          />
-          {topic.isActive ? 'Active' : 'Hidden'}
-        </span>
-      </td>
-
       {/* Sticky Right Actions Column */}
-      <td className="px-3 py-2 align-middle border-b border-gray-200 dark:border-gray-800 text-right whitespace-nowrap sticky right-0 bg-white dark:bg-gray-900 z-10 group-hover:bg-gray-50 dark:group-hover:bg-gray-850 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
+      <td className="text-right whitespace-nowrap">
         <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={onView}
-            className="text-[11px] font-medium text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-0.5 rounded border border-[#961A1C]/20 hover:border-[#961A1C]/40 transition-colors cursor-pointer"
+            className="btn-ink btn-ink--sm"
           >
             Details
           </button>
@@ -788,47 +685,29 @@ function TopicRow({
 // ─── Topic Card Component (Used for Cards View) ───────────────────────────────
 function TopicCard({
   topic,
-  index,
   onView,
   onEdit,
   onDelete,
   onToggle,
 }: {
   topic: LearnTopic;
-  index: number;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: () => void;
 }) {
   return (
-    <div className="bg-white dark:bg-gray-850 rounded-lg border border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 shadow-xs transition-all duration-200 flex flex-col justify-between p-4 group">
+    <div
+      className="group flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 transition-transform hover:-translate-y-0.5 dark:border-gray-800 dark:bg-gray-900"
+    >
       <div>
         {/* Header: Icon, Slug, Status, Actions */}
         <div className="flex items-center justify-between gap-2 mb-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-8 h-8 rounded-md bg-red-50 dark:bg-red-950/40 text-[#961A1C] flex items-center justify-center shrink-0 border border-red-100 dark:border-red-900/30">
-              <FolderTree size={16} />
-            </span>
-            <span className="font-mono text-[11px] font-semibold text-gray-700 dark:text-gray-300 truncate bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-              {topic.code}
-            </span>
-          </div>
+          <Tile>
+            <FolderTree size={20} />
+          </Tile>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${
-                topic.isActive
-                  ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400'
-                  : 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  topic.isActive ? 'bg-emerald-500' : 'bg-gray-400'
-                }`}
-              />
-              {topic.isActive ? 'Active' : 'Hidden'}
-            </span>
+            <LiveStatus live={topic.isActive} />
             <Dropdown
               menu={{
                 items: [
@@ -873,14 +752,14 @@ function TopicCard({
         {/* Title */}
         <h3
           onClick={onView}
-          className="text-sm font-semibold text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors cursor-pointer line-clamp-1 mb-1.5"
+          className="text-base font-bold text-gray-950 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors cursor-pointer line-clamp-1 mb-1.5"
           title={topic.title}
         >
           {topic.title}
         </h3>
 
         {/* Description */}
-        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2 min-h-[32px]">
+        <p className="text-[13px] text-gray-600 dark:text-gray-400 leading-relaxed line-clamp-2 min-h-[32px]">
           {topic.description || 'No descriptive summary configured for this topic category.'}
         </p>
       </div>
@@ -890,7 +769,7 @@ function TopicCard({
         <div className="flex items-center gap-1.5">
           <button
             onClick={onView}
-            className="px-2.5 py-1 text-xs font-semibold text-[#961A1C] hover:bg-[#961A1C]/10 rounded border border-[#961A1C]/25 hover:border-[#961A1C]/50 transition cursor-pointer"
+            className="btn-ink btn-ink--sm"
           >
             Details
           </button>
@@ -932,7 +811,7 @@ function TopicDetailsDrawer({
           </div>
           {topic && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
                 topic.isActive
                   ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400'
                   : 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400'
@@ -954,7 +833,7 @@ function TopicDetailsDrawer({
           <div className="flex-1 overflow-y-auto space-y-4 pr-1 [scrollbar-width:none]">
             {/* Card 1: Primary Overview Card */}
             <div className="p-4 rounded-lg bg-white dark:bg-gray-850 border border-gray-200 dark:border-gray-800 shadow-xs space-y-2">
-              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider font-mono">
+              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 font-mono">
                 Topic Taxonomy
               </span>
               <h2 className="text-2xl font-light text-gray-900 dark:text-gray-50 leading-snug tracking-tight">
@@ -969,7 +848,7 @@ function TopicDetailsDrawer({
 
             {/* Card 2: Description Card */}
             <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-850/60 border border-gray-200 dark:border-gray-800 space-y-1.5">
-              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider font-mono">
+              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 font-mono">
                 Curriculum Description
               </span>
               <p className="text-xs sm:text-sm text-gray-800 dark:text-gray-200 font-sans leading-relaxed">
@@ -988,7 +867,7 @@ function TopicDetailsDrawer({
             </button>
             <button
               onClick={() => onEdit(topic)}
-              className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil size={13} />
               <span>Edit Topic</span>

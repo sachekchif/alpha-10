@@ -2,12 +2,16 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Modal, Drawer, Switch } from 'antd';
+import { Drawer, Switch } from 'antd';
 import {
   PieChart, Plus, Search, Loader2, AlertCircle,
   RefreshCw, Pencil, Trash2, Check, Star, Filter,
   TrendingUp, Wifi, Upload, X,
 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { errorMessage } from '@/lib/apiError';
+import { listFrom } from '@/lib/listFrom';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetMutualFundContentsQuery,
@@ -73,13 +77,7 @@ function MutualFundsContent() {
   const [deleteFund, { isLoading: isDeleting }] = useDeleteMutualFundContentMutation();
 
   const rawData = data?.data;
-  const items: MutualFundContent[] = Array.isArray(rawData)
-    ? rawData
-    : Array.isArray((rawData as any)?.items)
-    ? (rawData as any).items
-    : Array.isArray((rawData as any)?.data)
-    ? (rawData as any).data
-    : [];
+  const items = useMemo(() => listFrom<MutualFundContent>(rawData), [rawData]);
   // Find maximum display order for dynamic auto-assignment
   const maxDisplayOrder = useMemo(() => {
     if (items.length === 0) return 0;
@@ -171,32 +169,8 @@ function MutualFundsContent() {
         toast.success('Mutual fund content updated successfully.', 'Updated');
       }
       setDrawerMode(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Operation failed.', 'Error');
-    }
-  }
-
-  async function handleToggleActive(item: MutualFundContent) {
-    try {
-      const payload: CreateMutualFundRequest = {
-        fundId: item.fundId ?? '',
-        displayName: item.displayName ?? '',
-        shortDescription: item.shortDescription ?? '',
-        riskLevel: item.riskLevel ?? '',
-        isRecommended: item.isRecommended ?? false,
-        durationLabel: item.durationLabel ?? '',
-        expectedYieldLabel: item.expectedYieldLabel ?? '',
-        howYouEarnText: item.howYouEarnText ?? '',
-        isActive: !item.isActive,
-        displayOrder: item.displayOrder ?? 0,
-      };
-      await updateFund({ id: item.id, body: payload }).unwrap();
-      toast.success(
-        `"${item.displayName}" ${!item.isActive ? 'activated' : 'deactivated'}.`,
-        !item.isActive ? 'Active' : 'Inactive'
-      );
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Toggle status failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Operation failed.', 'Error');
     }
   }
 
@@ -206,8 +180,8 @@ function MutualFundsContent() {
       await deleteFund(deleteTarget.id).unwrap();
       toast.success(`"${deleteTarget.displayName}" deleted successfully.`, 'Deleted');
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -215,41 +189,30 @@ function MutualFundsContent() {
     <div className="flex flex-col gap-6 pb-12 w-full animate-in fade-in duration-500">
       
       {/* ── Page Header ─────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 py-1">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#961A1C]/10 flex items-center justify-center">
-            <PieChart size={20} className="text-[#961A1C]" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
-              Mutual Funds Portfolio
-            </h1>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              Retail investor mutual fund offerings, yield projections, and asset allocations
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => refetch()}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition shadow-xs cursor-pointer"
-          >
-            <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-          <button
-            id="create-fund-btn"
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-xl shadow-sm transition cursor-pointer"
-          >
-            <Plus size={15} /> Add Mutual Fund
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Mutual funds"
+        description="The funds customers can invest in, with their risk, expected returns and allocations."
+        actions={
+          <>
+            <button
+              onClick={() => refetch()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            </button>
+            <button
+              id="create-fund-btn"
+              onClick={openCreate}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-gray-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
+            >
+              <Plus size={14} /> Add fund
+            </button>
+          </>
+        }
+      />
 
       {/* ── Main Mutual Funds Table Container ────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/80 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 overflow-hidden">
         
         {/* Toolbar */}
         <div className="p-4 border-b border-gray-100 dark:border-gray-700/80 flex flex-col sm:flex-row gap-3 justify-between items-center">
@@ -316,20 +279,18 @@ function MutualFundsContent() {
           ) : (
             <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
               {/* Column Headers */}
-              <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-2.5 text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider bg-gray-50/60 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-800 text-center">
-                <div className="col-span-1">S/N</div>
-                <div className="col-span-4 text-left">Fund Product / Description</div>
-                <div className="col-span-2">Risk Level</div>
-                <div className="col-span-2">Expected Yield & Duration</div>
-                <div className="col-span-1">Featured</div>
+              <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-2.5 text-[12.5px] font-medium text-gray-500 dark:text-gray-500 bg-transparent dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-800 text-center">
+                <div className="col-span-5 text-left">Fund</div>
+                <div className="col-span-2 text-center">Risk level</div>
+                <div className="col-span-2 text-center">Expected return</div>
+                <div className="col-span-1 text-center">Featured</div>
                 <div className="col-span-2 text-right">Actions</div>
               </div>
 
-              {pageItems.map((item, idx) => (
+              {pageItems.map((item) => (
                 <MutualFundRow
                   key={item.id}
                   item={item}
-                  index={idx}
                   onView={() => router.push(`/dashboard/retail/mutual-funds/${item.id}`)}
                   onEdit={() => openEdit(item)}
                   onDelete={() => setDeleteTarget(item)}
@@ -588,7 +549,7 @@ function MutualFundsContent() {
             <button
               type="submit"
               disabled={isCreating || isUpdating}
-              className="w-full py-3.5 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full py-3.5 px-4 bg-gray-950 hover:bg-gray-800 text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isCreating || isUpdating ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -601,50 +562,23 @@ function MutualFundsContent() {
         </form>
       </Drawer>
 
-      {/* Delete confirmation (Ant Design Modal) */}
-      <Modal
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
+        title="Delete this mutual fund?"
+        message={`"${deleteTarget?.displayName ?? 'This fund'}" will be removed from the app for every customer. This cannot be undone.`}
+        confirmText="Delete fund"
+        danger
+        loading={isDeleting}
+        onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
-        footer={null}
-        width={420}
-        centered
-        destroyOnClose
-        maskClosable={false}
-      >
-        <div className="py-2 text-center">
-          <div className="flex justify-center mb-4">
-            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600">
-              <Trash2 size={22} />
-            </div>
-          </div>
-          <h3 className="text-base font-bold text-gray-900 dark:text-white mb-2">Delete Mutual Fund</h3>
-          <p className="text-gray-500 dark:text-gray-400 mb-6 text-sm">
-            Are you sure you want to delete <strong className="text-gray-800 dark:text-white">&ldquo;{deleteTarget?.displayName}&rdquo;</strong>? This cannot be undone.
-          </p>
-          <div className="flex gap-3">
-            <button
-              onClick={() => setDeleteTarget(null)}
-              className="flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-white font-semibold rounded-xl transition-colors text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl transition-colors text-sm disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {isDeleting ? <><Loader2 size={14} className="animate-spin" /> Deleting...</> : 'Delete Fund'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      />
     </div>
   );
 }
 
 function MutualFundRow({
-  item, index, onView, onEdit, onDelete,
-}: { item: MutualFundContent; index: number; onView: () => void; onEdit: () => void; onDelete: () => void }) {
+  item, onView, onEdit, onDelete,
+}: { item: MutualFundContent; onView: () => void; onEdit: () => void; onDelete: () => void }) {
   const riskMeta = item.riskLevel
     ? RISK_META[item.riskLevel]
     : {
@@ -655,18 +589,11 @@ function MutualFundRow({
 
   return (
     <div className="grid grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-gray-50/60 dark:hover:bg-gray-700/20 transition-colors group border-b border-gray-50 dark:border-gray-800/40">
-      {/* 1. S/N */}
-      <div className="col-span-12 md:col-span-1 flex justify-center">
-        <span className="text-xs font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-lg px-2.5 py-1 font-mono">
-          #{index + 1}
-        </span>
-      </div>
-
       {/* 2. Fund Product & Description Stack */}
-      <div className="col-span-12 md:col-span-4 min-w-0 flex flex-col justify-center">
+      <div className="col-span-12 md:col-span-5 min-w-0 flex flex-col justify-center">
         <button
           onClick={onView}
-          className="font-bold text-sm text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block"
+          className="font-semibold text-sm text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block"
           title={item.displayName}
         >
           {item.displayName}

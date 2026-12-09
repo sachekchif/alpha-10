@@ -1,34 +1,12 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
+import { Pill } from '@/components/ui/Record';
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pagination, Modal, Select, Drawer } from 'antd';
-import {
-  Users,
-  UserPlus,
-  Search,
-  ChevronRight,
-  X,
-  Loader2,
-  AlertCircle,
-  RefreshCw,
-  ShieldCheck,
-  UserCheck,
-  ShieldAlert,
-  Mail,
-  Copy,
-  Check,
-  Calendar,
-  Crown,
-  ExternalLink,
-  Eye,
-  MoreHorizontal,
-  Shield,
-  Clock,
-  CheckCircle,
-  UserX,
-} from 'lucide-react';
-import { AdminMetric } from '@/components/dashboard/AdminPageShell';
+import { Users, UserPlus, Search, X, Loader2, AlertCircle, RefreshCw, UserCheck, ShieldAlert, Mail, Copy, Check, Calendar, Crown, ExternalLink, Shield, UserX } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetAdminUsersQuery,
@@ -96,17 +74,18 @@ function AdminManagementContent() {
 
   // Normalise response
   const rawData = data?.data;
+  const rawBag = rawData as { users?: unknown; items?: unknown; data?: unknown; totalCount?: number } | undefined;
   const items: AdminUser[] = Array.isArray(rawData)
     ? rawData
-    : Array.isArray((rawData as any)?.users)
-    ? (rawData as any).users
-    : Array.isArray((rawData as any)?.items)
-    ? (rawData as any).items
-    : Array.isArray((rawData as any)?.data)
-    ? (rawData as any).data
+    : Array.isArray(rawBag?.users)
+    ? (rawBag.users as AdminUser[])
+    : Array.isArray(rawBag?.items)
+    ? (rawBag.items as AdminUser[])
+    : Array.isArray(rawBag?.data)
+    ? (rawBag.data as AdminUser[])
     : [];
 
-  const totalCount: number = (rawData as any)?.totalCount ?? items.length;
+  const totalCount: number = rawBag?.totalCount ?? items.length;
 
   const filtered = useMemo(() => {
     let result = items;
@@ -173,7 +152,8 @@ function AdminManagementContent() {
       setForm({ firstName: '', lastName: '', email: '', role: 'Control' });
       setFormErrors({});
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg = err?.data?.statusMessage || err?.data?.message || 'Failed to create admin. Please try again.';
       toast.error(msg, 'Create Failed');
     }
@@ -182,76 +162,34 @@ function AdminManagementContent() {
   return (
     <div className="space-y-4 pb-12 w-full font-sans">
       
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Admin Management
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Manage administrative user accounts, security roles, and system access permissions
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
-            title="Refresh Admin List"
-          >
-            <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
-
-          <button
-            id="add-admin-btn"
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#961A1C] hover:bg-[#7e1517] rounded-md transition shadow-2xs cursor-pointer"
-          >
-            <UserPlus size={14} />
-            <span>Add Admin</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Stat Cards (Unified Single Brand Color Accent) ──────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <AdminMetric
-          label="Total Admins"
-          value={isFetching ? '—' : String(totalCount)}
-          icon={<Users size={14} className="text-[#961A1C]" />}
-          detail="Registered administrative staff"
-          isLoading={isFetching}
-        />
-        <AdminMetric
-          label="Active Accounts"
-          value={isFetching ? '—' : String(activeCount)}
-          icon={<UserCheck size={14} className="text-[#961A1C]" />}
-          detail="Currently active and authorized"
-          isLoading={isFetching}
-        />
-        <AdminMetric
-          label="Inactive Accounts"
-          value={isFetching ? '—' : String(inactiveCount)}
-          icon={<UserX size={14} className="text-[#961A1C]" />}
-          detail="Suspended or deactivated staff"
-          isLoading={isFetching}
-        />
-        <AdminMetric
-          label="SuperAdmins"
-          value={isFetching ? '—' : String(superAdminCount)}
-          icon={<ShieldAlert size={14} className="text-[#961A1C]" />}
-          detail="Full system administrative privileges"
-          isLoading={isFetching}
-        />
-      </div>
+      <Hero
+        title="Admin Management"
+        subtitle="Staff accounts, their roles and who can sign in."
+        loading={isFetching}
+        error={isError}
+        actions={
+          <>
+            <button type="button" onClick={() => refetch()} disabled={isFetching} className="btn-quiet">
+              <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            </button>
+            <button type="button" id="add-admin-btn" onClick={() => setIsModalOpen(true)} className="btn-ink">
+              <UserPlus size={14} /> Add Admin
+            </button>
+          </>
+        }
+        stats={[
+          { label: 'Total admins', value: totalCount, hint: 'Registered staff', icon: <Users size={18} /> },
+          { label: 'Active', value: activeCount, hint: 'Can sign in', icon: <UserCheck size={18} /> },
+          { label: 'Inactive', value: inactiveCount, hint: 'Suspended or deactivated', icon: <UserX size={18} /> },
+          { label: 'Super admins', value: superAdminCount, hint: 'Full access', icon: <ShieldAlert size={18} /> },
+        ]}
+      />
 
       {/* ── Main Content Card (New Table Design) ────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden flex flex-col">
+      <div className="flex flex-col">
         
         {/* Filters Toolbar */}
-        <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="table-toolbar mb-3">
           
           {/* Search Box */}
           <div className="relative min-w-[220px] flex-1 max-w-sm">
@@ -319,9 +257,6 @@ function AdminManagementContent() {
             </button>
           )}
 
-          <div className="ml-auto text-[11px] text-gray-400 font-mono">
-            {filtered.length} {filtered.length === 1 ? 'account' : 'accounts'}
-          </div>
         </div>
 
         {/* Content Table */}
@@ -346,7 +281,7 @@ function AdminManagementContent() {
               </div>
               <button
                 onClick={() => refetch()}
-                className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
               >
                 <span>Retry Fetch</span>
               </button>
@@ -360,21 +295,18 @@ function AdminManagementContent() {
           ) : (
             <div className="overflow-x-auto">
               <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 font-mono">
                   <tr>
-                    <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
-                      #
-                    </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[280px]">
+                    <th className="px-3 py-2 border-b min-w-[280px]">
                       Admin Profile
                     </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                    <th className="px-3 py-2 border-b whitespace-nowrap">
                       Security Role
                     </th>
-                    <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                    <th className="px-3 py-2 text-center border-b whitespace-nowrap">
                       Account Status
                     </th>
-                    <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                    <th className="px-3 py-2 border-b whitespace-nowrap">
                       Created Date
                     </th>
                     <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-700 whitespace-nowrap">
@@ -383,109 +315,33 @@ function AdminManagementContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {filtered.map((admin, idx) => {
+                  {filtered.map((admin) => {
                     const fullName = `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || '—';
-                    const initials = `${admin.firstName?.[0] || ''}${admin.lastName?.[0] || ''}`.toUpperCase() || 'A';
                     const isUserActive = admin.isActive !== false;
-                    const isSuper = admin.role?.toLowerCase().includes('super');
 
                     return (
                       <tr
                         key={admin.id}
                         className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group"
                       >
-                        {/* S/N */}
-                        <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                          #{(pageNumber - 1) * pageSize + idx + 1}
-                        </td>
-
-                        {/* Admin Profile Box Cell */}
-                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[280px]">
-                          <div className="flex items-center gap-3 p-2 rounded-lg border border-gray-200/90 dark:border-gray-700/80 bg-gray-50/70 dark:bg-gray-800/50 hover:bg-white dark:hover:bg-gray-800 hover:border-[#961A1C]/50 hover:shadow-2xs transition-all max-w-sm">
-                            {/* Avatar Box with Status Dot */}
-                            <div className="relative shrink-0">
-                              <div className="w-9 h-9 rounded-md bg-gradient-to-tr from-[#961A1C] to-[#500e10] flex items-center justify-center text-white font-mono font-bold text-xs shadow-2xs">
-                                {initials}
-                              </div>
-                              <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-gray-900 ${
-                                  isUserActive ? 'bg-emerald-500' : 'bg-gray-400'
-                                }`}
-                                title={isUserActive ? 'Active' : 'Inactive'}
-                              />
-                            </div>
-
-                            {/* Profile Info */}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => setViewAdmin(admin)}
-                                  className="font-semibold text-xs text-gray-900 dark:text-white truncate block hover:text-[#961A1C] dark:hover:text-red-400 transition-colors cursor-pointer text-left"
-                                  title={fullName}
-                                >
-                                  {fullName}
-                                </button>
-                                {isSuper && (
-                                  <span
-                                    className="shrink-0 p-0.5 rounded bg-red-100 dark:bg-red-950/60 text-[#961A1C] dark:text-red-400"
-                                    title="SuperAdmin Clearance"
-                                  >
-                                    <Crown size={11} />
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1 text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                                <Mail size={11} className="shrink-0 text-gray-400" />
-                                <span className="truncate">{admin.email}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Security Role */}
-                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-mono font-bold uppercase ${roleBadgeColor(
-                              admin.role
-                            )}`}
+                        <td className="min-w-[200px]">
+                          <button
+                            onClick={() => setViewAdmin(admin)}
+                            className="block cursor-pointer truncate text-left font-medium text-gray-900 hover:text-[#961A1C] dark:text-white"
+                            title={fullName}
                           >
-                            <Shield size={11} />
-                            <span>{admin.role}</span>
-                          </span>
+                            {fullName}
+                          </button>
+                          <div className="text-xs text-gray-500">{admin.email}</div>
                         </td>
-
-                        {/* Account Status */}
-                        <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
-                              isUserActive
-                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                                : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-800'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isUserActive ? 'bg-emerald-500' : 'bg-red-500'
-                              }`}
-                            />
-                            <span>{isUserActive ? 'Active' : 'Inactive'}</span>
-                          </span>
+                        <td className="whitespace-nowrap text-[13px]">{admin.role?.replace(/([a-z])([A-Z])/g, '$1 $2')}</td>
+                        <td className="whitespace-nowrap">
+                          <Pill tone={isUserActive ? 'good' : 'bad'}>{isUserActive ? 'Active' : 'Inactive'}</Pill>
                         </td>
-
-                        {/* Created Date */}
-                        <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <Calendar size={12} className="text-gray-400 shrink-0" />
-                            <span>
-                              {admin.createdAt
-                                ? new Date(admin.createdAt).toLocaleDateString('en-GB', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                  })
-                                : '—'}
-                            </span>
-                          </div>
+                        <td className="whitespace-nowrap text-[13px] text-gray-600">
+                          {admin.createdAt
+                            ? new Date(admin.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                            : '—'}
                         </td>
 
                         {/* Actions */}
@@ -493,10 +349,9 @@ function AdminManagementContent() {
                           <div className="flex items-center justify-center gap-1.5">
                             <button
                               onClick={() => setViewAdmin(admin)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-[#961A1C] dark:hover:text-[#e05557] transition cursor-pointer"
+                              className="btn-ink btn-ink--sm"
                               title="Quick Profile Drawer"
                             >
-                              <Eye size={12} />
                               <span>Details</span>
                             </button>
 
@@ -520,8 +375,8 @@ function AdminManagementContent() {
 
         {/* ── Table Footer & Antd Pagination ────────────────────────────────── */}
         {!isFetching && !isError && filtered.length > 0 && (
-          <div className="px-3.5 py-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+          <div className="px-1 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px]">
+            <span className="text-[13px] text-gray-500 dark:text-gray-400">
               Showing {(pageNumber - 1) * pageSize + 1}–
               {Math.min(pageNumber * pageSize, totalCount)} of {totalCount} admins
             </span>
@@ -669,7 +524,7 @@ function AdminManagementContent() {
               <button
                 type="submit"
                 disabled={isCreating}
-                className="flex-1 py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white font-semibold rounded-lg transition text-xs disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white font-semibold rounded-lg transition text-xs disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isCreating ? (
                   <>
@@ -779,7 +634,7 @@ function AdminDetailsDrawer({
 
           <button
             onClick={() => onViewFullProfile(admin.id)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
           >
             <span>Open Profile</span>
             <ExternalLink size={12} />
@@ -788,7 +643,7 @@ function AdminDetailsDrawer({
 
         {/* Account Contact & ID Box */}
         <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-3">
-          <h5 className="text-[11px] font-mono uppercase tracking-wider text-gray-500 font-semibold">
+          <h5 className="text-[11px] font-mono text-gray-500 font-semibold">
             Account Credentials
           </h5>
 
@@ -831,7 +686,7 @@ function AdminDetailsDrawer({
 
         {/* Security & Access Scope Card */}
         <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-3">
-          <h5 className="text-[11px] font-mono uppercase tracking-wider text-gray-500 font-semibold">
+          <h5 className="text-[11px] font-mono text-gray-500 font-semibold">
             Security Scope
           </h5>
 

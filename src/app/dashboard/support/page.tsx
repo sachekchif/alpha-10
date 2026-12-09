@@ -1,32 +1,11 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
+import { Pill } from '@/components/ui/Record';
 import React, { useState, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { Pagination, Modal, Select, Drawer, Switch } from 'antd';
-import {
-  Headphones,
-  MessageSquare,
-  Clock,
-  Search,
-  Plus,
-  AlertCircle,
-  AlertTriangle,
-  X,
-  Send,
-  Trash2,
-  Edit3,
-  Mail,
-  User,
-  Copy,
-  Check,
-  RefreshCw,
-  Eye,
-  Wallet,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Layers,
-  Sparkles,
-} from 'lucide-react';
+import { Headphones, MessageSquare, Search, Plus, AlertCircle, X, Send, Trash2, Edit3, Mail, User, Copy, Check, RefreshCw, Wallet, ArrowUpRight, ArrowDownLeft, Layers, Sparkles } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetAdminUsersQuery,
@@ -220,89 +199,80 @@ function SupportContent() {
   return (
     <div className="space-y-4 pb-12 w-full font-sans">
       
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Customer Support Desk
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Review customer inquiries, assign cases, send responses, and track case status
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
+      <Hero
+        title="Customer Support Desk"
+        subtitle="Answer customer questions, assign cases and track them to resolution."
+        loading={isFetchingCases}
+        error={isCasesError}
+        actions={
+          <>
+            <button type="button" onClick={() => {
               refetchCases();
               refetchAdminUsers();
               refetchCategories();
               refetchMacros();
-            }}
-            disabled={isFetchingCases}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
-            title="Refresh Support Desk"
-          >
-            <RefreshCw size={13} className={isFetchingCases ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
-
-          {activeTab === 'categories' && (
-            <button
-              onClick={() => {
-                setEditingCategory(null);
-                setCategoryForm({ code: '', title: '', description: '', isActive: true });
-                setIsCategoryModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#961A1C] hover:bg-[#7e1517] rounded-md transition shadow-2xs cursor-pointer"
-            >
-              <Plus size={14} />
-              <span>Add Category</span>
+            }} disabled={isFetchingCases} className="btn-quiet">
+              <RefreshCw size={13} className={isFetchingCases ? 'animate-spin' : ''} /> Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {activeTab === 'categories' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryForm({ code: '', title: '', description: '', isActive: true });
+                  setIsCategoryModalOpen(true);
+                }}
+                className="btn-ink"
+              >
+                <Plus size={14} /> Add Category
+              </button>
+            )}
+          </>
+        }
+        stats={[
+          { label: 'Tickets', value: totalCasesCount.toLocaleString(), hint: 'Matching the current filters', icon: <Headphones size={18} /> },
+          { label: 'Categories', value: categoriesList.length, hint: 'Ways customers can raise an issue', icon: <Layers size={18} /> },
+          { label: 'Canned replies', value: macrosList.length, hint: 'Ready-made answers', icon: <MessageSquare size={18} /> },
+        ]}
+      />
 
       {/* ── Main Tabbed Content Card (New Table Design) ─────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden flex flex-col">
+      <div className="flex flex-col">
         
         {/* Navigation Tabs Header */}
-        <div className="px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex items-center justify-between gap-4">
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-6">
             <button
               onClick={() => handleTabChange('tickets')}
-              className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`py-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'tickets'
                   ? 'border-[#961A1C] text-[#961A1C] dark:text-[#e05557]'
                   : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
               }`}
             >
-              <Headphones size={13} />
-              <span>Tickets Ledger</span>
+              <span>Tickets</span>
             </button>
 
             <button
               onClick={() => handleTabChange('categories')}
-              className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`py-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'categories'
                   ? 'border-[#961A1C] text-[#961A1C] dark:text-[#e05557]'
                   : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
               }`}
             >
-              <Layers size={13} />
               <span>Categories ({categoriesList.length})</span>
             </button>
 
             <button
               onClick={() => handleTabChange('macros')}
-              className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`py-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'macros'
                   ? 'border-[#961A1C] text-[#961A1C] dark:text-[#e05557]'
                   : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
               }`}
             >
-              <Sparkles size={13} />
-              <span>Canned Macros ({macrosList.length})</span>
+              <span>Canned replies ({macrosList.length})</span>
             </button>
           </div>
         </div>
@@ -311,7 +281,7 @@ function SupportContent() {
         {activeTab === 'tickets' && (
           <div>
             {/* Filters Toolbar */}
-            <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-900/50 flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="table-toolbar mb-3">
               
               {/* Search Box */}
               <div className="relative min-w-[220px] flex-1 max-w-sm">
@@ -409,9 +379,6 @@ function SupportContent() {
                 </button>
               )}
 
-              <div className="ml-auto text-[11px] text-gray-400 font-mono">
-                {totalCasesCount.toLocaleString()} {totalCasesCount === 1 ? 'ticket' : 'tickets'}
-              </div>
             </div>
 
             {/* Tickets Table */}
@@ -436,7 +403,7 @@ function SupportContent() {
                   </div>
                   <button
                     onClick={() => refetchCases()}
-                    className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                    className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
                   >
                     <span>Retry Fetch</span>
                   </button>
@@ -450,27 +417,24 @@ function SupportContent() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="platform-table w-full text-left text-xs border-collapse">
-                    <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+                    <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 font-mono">
                       <tr>
-                        <th className="px-3 py-2 w-12 text-center border-b border-r border-gray-200 dark:border-gray-700">
-                          #
-                        </th>
-                        <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[240px]">
+                        <th className="px-3 py-2 border-b min-w-[240px]">
                           Customer Profile
                         </th>
-                        <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 min-w-[260px]">
+                        <th className="px-3 py-2 border-b min-w-[260px]">
                           Ticket Subject
                         </th>
-                        <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                        <th className="px-3 py-2 text-center border-b whitespace-nowrap">
                           Priority
                         </th>
-                        <th className="px-3 py-2 text-center border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                        <th className="px-3 py-2 text-center border-b whitespace-nowrap">
                           Status
                         </th>
-                        <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                        <th className="px-3 py-2 border-b whitespace-nowrap">
                           Assigned Agent
                         </th>
-                        <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                        <th className="px-3 py-2 border-b whitespace-nowrap">
                           Updated
                         </th>
                         <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-700 whitespace-nowrap">
@@ -480,114 +444,51 @@ function SupportContent() {
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                       {filteredCases.map((ticket, idx) => {
-                        const customerName = ticket.customerName || 'Customer';
-                        const customerEmail = ticket.customerEmail || 'No email provided';
-                        const initials = customerName
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')
-                          .toUpperCase()
-                          .slice(0, 2) || 'CU';
-
                         return (
                           <tr
                             key={ticket.id || idx}
                             className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group"
                           >
-                            {/* S/N */}
-                            <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                              #{(pageNumber - 1) * pageSize + idx + 1}
+                            <td className="min-w-[180px]">
+                              <div className="font-medium text-gray-900 dark:text-white">{ticket.customerName || 'Customer'}</div>
+                              <div className="text-xs text-gray-500">{ticket.customerEmail || 'No email provided'}</div>
                             </td>
-
-                            {/* Customer Profile Box */}
-                            <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[240px]">
-                              <div className="flex items-center gap-2.5 p-2 rounded-lg border border-gray-200/90 dark:border-gray-700/80 bg-gray-50/70 dark:bg-gray-800/50 hover:bg-white dark:hover:bg-gray-800 hover:border-[#961A1C]/50 hover:shadow-2xs transition-all max-w-xs">
-                                <div className="w-8 h-8 rounded-md bg-gradient-to-tr from-[#961A1C] to-[#500e10] flex items-center justify-center text-white font-mono font-bold text-xs shrink-0 shadow-2xs">
-                                  {initials}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <span className="font-semibold text-xs text-gray-900 dark:text-white truncate block">
-                                    {customerName}
-                                  </span>
-                                  <div className="flex items-center gap-1 text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                                    <Mail size={11} className="shrink-0 text-gray-400" />
-                                    <span className="truncate">{customerEmail}</span>
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* Ticket Ref & Subject */}
-                            <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 min-w-[260px]">
-                              <div className="flex items-center gap-1.5 mb-1">
-                                <span className="font-mono text-[10px] font-bold text-[#961A1C] bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 px-1.5 py-0.2 rounded">
-                                  {ticket.ticketNumber || ticket.caseNumber || ticket.id?.slice(0, 8)}
-                                </span>
-                                {(ticket.categoryName || ticket.categoryCode || ticket.category) && (
-                                  <span className="text-[10px] text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.2 rounded font-medium">
-                                    {ticket.categoryName || ticket.categoryCode || ticket.category}
-                                  </span>
-                                )}
-                              </div>
+                            <td className="min-w-[220px]">
                               <button
                                 onClick={() => ticket.id && setSelectedCaseId(ticket.id)}
                                 disabled={!ticket.id}
-                                className="font-medium text-xs text-gray-900 dark:text-white hover:text-[#961A1C] dark:hover:text-[#e05557] transition-colors text-left truncate block max-w-sm cursor-pointer"
+                                className="block max-w-[260px] cursor-pointer truncate text-left font-medium text-gray-900 hover:text-[#961A1C] dark:text-white"
                                 title={ticket.subject || ticket.caseNumber || 'Ticket details unavailable'}
                               >
                                 {ticket.subject || ticket.caseNumber || 'Support case'}
                               </button>
+                              <div className="text-xs text-gray-500">
+                                {[ticket.ticketNumber || ticket.caseNumber || ticket.id?.slice(0, 8), ticket.categoryName || ticket.categoryCode || ticket.category].filter(Boolean).join(' · ')}
+                              </div>
                             </td>
-
-                            {/* Priority */}
-                            <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
+                            <td>
                               {ticket.priority ? (
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priorityBadgeColor(ticket.priority)}`}
-                                >
-                                  {ticket.priority === 'Critical' && <AlertTriangle size={10} />}
-                                  <span>{ticket.priority}</span>
-                                </span>
+                                <Pill tone={ticket.priority === 'Critical' ? 'bad' : ticket.priority === 'High' ? 'warn' : 'off'}>{ticket.priority}</Pill>
                               ) : '—'}
                             </td>
-
-                            {/* Status */}
-                            <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${statusBadgeColor(
-                                  ticket.status || ''
-                                )}`}
-                              >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                                <span>{ticket.status}</span>
-                              </span>
+                            <td>
+                              <Pill tone={ticket.status === 'Resolved' ? 'good' : ticket.status === 'WaitingOnUs' ? 'bad' : 'warn'}>
+                                {(ticket.status || 'Unknown').replace(/([a-z])([A-Z])/g, '$1 $2')}
+                              </Pill>
                             </td>
-
-                            {/* Assigned Agent */}
-                            <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                            <td className="text-[13px]">
                               {ticket.assignedTo || ticket.assignedAdminUserId ? (
-                                <span className="truncate max-w-[140px] block" title={ticket.assignedTo || ticket.assignedAdminUserId}>
+                                <span className="block max-w-[160px] truncate" title={ticket.assignedTo || ticket.assignedAdminUserId}>
                                   {ticket.assignedTo || adminUsers.find((admin) => admin.id === ticket.assignedAdminUserId)?.email || ticket.assignedAdminUserId}
                                 </span>
                               ) : (
-                                <span className="text-gray-400 italic">Unassigned</span>
+                                <span className="text-gray-400">Unassigned</span>
                               )}
                             </td>
-
-                            {/* Updated */}
-                            <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <Clock size={11} className="text-gray-400 shrink-0" />
-                                <span>
-                                  {ticket.updatedAt
-                                    ? new Date(ticket.updatedAt).toLocaleDateString('en-GB', {
-                                        day: '2-digit',
-                                        month: 'short',
-                                        year: 'numeric',
-                                      })
-                                    : 'Recently'}
-                                </span>
-                              </div>
+                            <td className="whitespace-nowrap text-[13px] text-gray-600">
+                              {ticket.updatedAt
+                                ? new Date(ticket.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                                : 'Recently'}
                             </td>
 
                             {/* Action */}
@@ -596,9 +497,8 @@ function SupportContent() {
                                 onClick={() => ticket.id && setSelectedCaseId(ticket.id)}
                                 disabled={!ticket.id}
                                 title={!ticket.id ? 'The API did not return the case ID required to open details.' : 'View case details'}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-[#961A1C] dark:hover:text-[#e05557] transition cursor-pointer"
+                                className="btn-ink btn-ink--sm"
                               >
-                                <Eye size={12} />
                                 <span>Details</span>
                               </button>
                             </td>
@@ -613,8 +513,8 @@ function SupportContent() {
 
             {/* Pagination Footer */}
             {!isFetchingCases && !isCasesError && filteredCases.length > 0 && (
-              <div className="px-3.5 py-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+              <div className="px-1 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px]">
+                <span className="text-[13px] text-gray-500 dark:text-gray-400">
                   Showing {(pageNumber - 1) * pageSize + 1}–
                   {Math.min(pageNumber * pageSize, totalCasesCount)} of {totalCasesCount} tickets
                 </span>
@@ -871,7 +771,7 @@ function SupportContent() {
               <button
                 type="submit"
                 disabled={isCreatingCategory || isUpdatingCategory}
-                className="flex-1 py-2 px-4 bg-[#961A1C] hover:bg-[#7e1517] text-white font-semibold rounded-lg transition text-xs disabled:opacity-60 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white font-semibold rounded-lg transition text-xs disabled:opacity-60 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {isCreatingCategory || isUpdatingCategory ? 'Saving...' : 'Save Category'}
               </button>
@@ -1031,7 +931,7 @@ function CaseDetailsDrawer({
           <button
             type="button"
             onClick={() => refetch()}
-            className="mt-4 rounded-md bg-[#961A1C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#7e1517]"
+            className="mt-4 rounded-md bg-gray-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-gray-800"
           >
             Retry
           </button>
@@ -1070,7 +970,7 @@ function CaseDetailsDrawer({
 
         {/* Quick Actions (Status, Assign, Macro) */}
         <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-3">
-          <h4 className="text-[11px] font-mono uppercase tracking-wider text-gray-500 font-semibold">
+          <h4 className="text-[11px] font-mono text-gray-500 font-semibold">
             Triage & Quick Actions
           </h4>
 
@@ -1120,7 +1020,7 @@ function CaseDetailsDrawer({
                 <button
                   onClick={() => void handleAssign(assigneeId || caseDetails.assignedAdminUserId || null)}
                   disabled={isAssigning || isLoadingAdmins || isAdminsError || !(assigneeId || caseDetails.assignedAdminUserId)}
-                  className="px-3 py-1 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded text-xs font-semibold transition cursor-pointer shrink-0 disabled:opacity-50"
+                  className="px-3 py-1 bg-gray-950 hover:bg-gray-800 text-white rounded text-xs font-semibold transition cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   {isAssigning ? '...' : 'Assign'}
                 </button>
@@ -1156,7 +1056,7 @@ function CaseDetailsDrawer({
                 <button
                   onClick={handleSendMacro}
                   disabled={!selectedMacroCode || isSendingMacro}
-                  className="px-3 py-1 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded text-xs font-semibold transition cursor-pointer shrink-0 disabled:opacity-50 flex items-center gap-1"
+                  className="px-3 py-1 bg-gray-950 hover:bg-gray-800 text-white rounded text-xs font-semibold transition cursor-pointer shrink-0 disabled:opacity-50 flex items-center gap-1"
                 >
                   <Send size={12} />
                   <span>Send</span>
@@ -1172,7 +1072,7 @@ function CaseDetailsDrawer({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Wallet size={15} className="text-[#961A1C]" />
-                <h4 className="text-[11px] font-mono uppercase tracking-wider text-gray-700 dark:text-gray-300 font-semibold">
+                <h4 className="text-[11px] font-mono text-gray-700 dark:text-gray-300 font-semibold">
                   Customer Wallet Diagnostics
                 </h4>
               </div>
@@ -1246,7 +1146,7 @@ function CaseDetailsDrawer({
 
         {/* Case Notes & Customer Responses */}
         <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 space-y-3">
-          <h4 className="text-[11px] font-mono uppercase tracking-wider text-gray-500 font-semibold">
+          <h4 className="text-[11px] font-mono text-gray-500 font-semibold">
             Case Notes &amp; Responses
           </h4>
 
@@ -1274,7 +1174,7 @@ function CaseDetailsDrawer({
               <button
                 type="submit"
                 disabled={!noteText.trim() || isAddingNote}
-                className="px-3 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded text-xs font-semibold transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                className="px-3 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded text-xs font-semibold transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 <Send size={12} />
                 <span>{isCustomerVisible ? 'Send to Customer' : 'Save Internal Note'}</span>

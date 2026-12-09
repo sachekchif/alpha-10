@@ -1,5 +1,6 @@
 'use client';
 
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -25,7 +26,6 @@ function Verify2FAContent() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [timer, setTimer] = useState(30);
-  const [canResend, setCanResend] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [shake, setShake] = useState(false);
 
@@ -46,14 +46,14 @@ function Verify2FAContent() {
     return rawMessage;
   };
 
+  const canResend = timer <= 0;
+
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: NodeJS.Timeout | undefined;
     if (timer > 0) {
       interval = setInterval(() => {
         setTimer((prev) => prev - 1);
       }, 1000);
-    } else {
-      setCanResend(true);
     }
     return () => clearInterval(interval);
   }, [timer]);
@@ -88,10 +88,10 @@ function Verify2FAContent() {
 
       setCode('');
       setTimer(30);
-      setCanResend(false);
       const notifyMsg = result.statusMessage || `A new verification code has been sent to ${emailParam}.`;
       toast.success(notifyMsg, 'Code Resent');
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const errorMessage = format2FAError(
         err?.data?.statusMessage ||
         err?.data?.message ||
@@ -169,7 +169,8 @@ function Verify2FAContent() {
 
       // Access granted: direct redirect to main dashboard overview (Control and SuperAdmin have full access)
       router.push('/dashboard');
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const rawMsg =
         err?.data?.statusMessage ||
         err?.data?.message ||

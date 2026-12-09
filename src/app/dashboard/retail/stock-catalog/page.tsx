@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
   TrendingUp,
@@ -19,6 +19,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { errorMessage } from '@/lib/apiError';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetStockGroupsQuery,
@@ -83,21 +84,6 @@ function StockCatalogContent() {
     () => kinds.find((k) => k.id === selectedKindId) ?? kinds[0] ?? null,
     [kinds, selectedKindId]
   );
-
-  // Sync default selections when groups/kinds load
-  useEffect(() => {
-    if (selectedGroup && selectedGroup.id !== selectedGroupId) {
-      setSelectedGroupId(selectedGroup.id);
-    }
-  }, [selectedGroup, selectedGroupId]);
-
-  useEffect(() => {
-    if (selectedKind && selectedKind.id !== selectedKindId) {
-      setSelectedKindId(selectedKind.id);
-    } else if (!selectedKind && selectedKindId !== null) {
-      setSelectedKindId(null);
-    }
-  }, [selectedKind, selectedKindId]);
 
   const itemsQuery = useGetStockItemsQuery(selectedKind?.id, {
     skip: !selectedKind?.id,
@@ -216,11 +202,9 @@ function StockCatalogContent() {
       }
       setGroupDrawer(null);
       groupsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       const msg =
-        err?.data?.statusMessage ||
-        err?.data?.message ||
-        err?.data?.title ||
+        errorMessage(err) ||
         'Could not save market.';
       toast.error(msg, 'Save Failed');
     }
@@ -255,9 +239,9 @@ function StockCatalogContent() {
       setDeleteGroupTarget(null);
       setDeleteGroupConfirmCode('');
       groupsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Failed to delete market.',
+        errorMessage(err) || 'Failed to delete market.',
         'Delete Failed'
       );
     }
@@ -345,9 +329,9 @@ function StockCatalogContent() {
       }
       setKindDrawer(null);
       groupsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Could not save category.',
+        errorMessage(err) || 'Could not save category.',
         'Save Failed'
       );
     }
@@ -382,9 +366,9 @@ function StockCatalogContent() {
       toast.success(`Category "${deleteKindTarget.name}" deleted.`, 'Category Deleted');
       setDeleteKindTarget(null);
       groupsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Failed to delete category.',
+        errorMessage(err) || 'Failed to delete category.',
         'Delete Failed'
       );
     }
@@ -473,9 +457,9 @@ function StockCatalogContent() {
       setItemDrawer(null);
       itemsQuery.refetch();
       imagesQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Could not save stock assignment.',
+        errorMessage(err) || 'Could not save stock assignment.',
         'Save Failed'
       );
     }
@@ -513,9 +497,9 @@ function StockCatalogContent() {
       );
       setDeleteItemTarget(null);
       itemsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Failed to remove stock.',
+        errorMessage(err) || 'Failed to remove stock.',
         'Remove Failed'
       );
     }
@@ -565,9 +549,9 @@ function StockCatalogContent() {
       setLogoDrawer(null);
       imagesQuery.refetch();
       itemsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Failed to save stock logo.',
+        errorMessage(err) || 'Failed to save stock logo.',
         'Save Failed'
       );
     }
@@ -584,9 +568,9 @@ function StockCatalogContent() {
       setDeleteLogoTarget(null);
       imagesQuery.refetch();
       itemsQuery.refetch();
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
-        err?.data?.statusMessage || 'Failed to delete logo.',
+        errorMessage(err) || 'Failed to delete logo.',
         'Delete Failed'
       );
     }
@@ -631,7 +615,7 @@ function StockCatalogContent() {
             <button
               type="button"
               onClick={openCreateGroup}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-md shadow-xs transition cursor-pointer"
             >
               <Plus size={14} /> Add Market
             </button>
@@ -639,7 +623,7 @@ function StockCatalogContent() {
             <button
               type="button"
               onClick={() => openAddLogo()}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-md shadow-xs transition cursor-pointer"
             >
               <Plus size={14} /> Add / Replace Logo
             </button>
@@ -686,10 +670,10 @@ function StockCatalogContent() {
         /* ── 3-Column Master-Detail Catalog Layout ─────────────────────────── */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Column 1: Markets (Groups) */}
-          <div className="lg:col-span-3 bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden">
+          <div className="lg:col-span-3 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 overflow-hidden">
             <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900 flex items-center justify-between">
               <div>
-                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 uppercase tracking-wider flex items-center gap-1.5">
+                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
                   <Globe size={13} className="text-[#961A1C]" />
                   <span>1. Markets</span>
                 </h2>
@@ -825,10 +809,10 @@ function StockCatalogContent() {
           </div>
 
           {/* Column 2: Categories (Kinds) */}
-          <div className="lg:col-span-4 bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden">
+          <div className="lg:col-span-4 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 overflow-hidden">
             <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900 flex items-center justify-between">
               <div>
-                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 uppercase tracking-wider flex items-center gap-1.5">
+                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
                   <Layers size={13} className="text-[#961A1C]" />
                   <span>
                     2. Categories {selectedGroup ? `in ${selectedGroup.code}` : ''}
@@ -961,10 +945,10 @@ function StockCatalogContent() {
           </div>
 
           {/* Column 3: Stocks in Selected Category (Items) */}
-          <div className="lg:col-span-5 bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden">
+          <div className="lg:col-span-5 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 overflow-hidden">
             <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 uppercase tracking-wider flex items-center gap-1.5">
+                <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
                   <TrendingUp size={13} className="text-[#961A1C]" />
                   <span>
                     3. Stocks {selectedKind ? `in ${selectedKind.name}` : ''}
@@ -978,7 +962,7 @@ function StockCatalogContent() {
                 type="button"
                 onClick={openCreateItem}
                 disabled={!selectedKind}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded transition cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded transition cursor-pointer disabled:opacity-40"
               >
                 <Plus size={13} /> Add Stock
               </button>
@@ -1030,7 +1014,7 @@ function StockCatalogContent() {
                 </div>
               ) : (
                 <table className="platform-table w-full text-left text-xs border-collapse">
-                  <thead className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/80 uppercase tracking-wider">
+                  <thead className="text-xs font-medium text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/80">
                     <tr>
                       <th className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
                         Stock
@@ -1128,7 +1112,7 @@ function StockCatalogContent() {
         </div>
       ) : (
         /* ── Stock Logos Library Tab ───────────────────────────────────────── */
-        <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 overflow-hidden">
           <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2.5">
             <div className="relative min-w-[220px] flex-1 max-w-xs">
               <Search
@@ -1288,7 +1272,7 @@ function StockCatalogContent() {
             <button
               type="submit"
               disabled={isCreatingGroup || isUpdatingGroup}
-              className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isCreatingGroup || isUpdatingGroup ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -1389,8 +1373,8 @@ function StockCatalogContent() {
                   try {
                     const { dataUri } = await fileToDataUri(file);
                     setKindForm((prev) => ({ ...prev, imageBase64: dataUri }));
-                  } catch (err: any) {
-                    toast.error(err?.message || 'Invalid image file.', 'Upload Error');
+                  } catch (err) {
+                    toast.error((err instanceof Error ? err.message : '') || 'Invalid image file.', 'Upload Error');
                   }
                 }}
                 onClearNew={() =>
@@ -1419,7 +1403,7 @@ function StockCatalogContent() {
             <button
               type="submit"
               disabled={isCreatingKind || isUpdatingKind}
-              className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isCreatingKind || isUpdatingKind ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -1525,8 +1509,8 @@ function StockCatalogContent() {
                   try {
                     const { dataUri } = await fileToDataUri(file);
                     setItemForm((prev) => ({ ...prev, imageBase64: dataUri }));
-                  } catch (err: any) {
-                    toast.error(err?.message || 'Invalid image file.', 'Upload Error');
+                  } catch (err) {
+                    toast.error((err instanceof Error ? err.message : '') || 'Invalid image file.', 'Upload Error');
                   }
                 }}
                 onClearNew={() =>
@@ -1558,7 +1542,7 @@ function StockCatalogContent() {
             <button
               type="submit"
               disabled={isCreatingItem || isUpdatingItem}
-              className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isCreatingItem || isUpdatingItem ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -1625,8 +1609,8 @@ function StockCatalogContent() {
                       setLogoDrawer((prev) =>
                         prev ? { ...prev, imageBase64: dataUri, mimeType } : prev
                       );
-                    } catch (err: any) {
-                      setLogoError(err?.message || 'Invalid image file.');
+                    } catch (err) {
+                      setLogoError((err instanceof Error ? err.message : '') || 'Invalid image file.');
                     }
                   }}
                   onClearNew={() =>
@@ -1648,7 +1632,7 @@ function StockCatalogContent() {
               <button
                 type="submit"
                 disabled={isSavingImage}
-                className="w-full py-2 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2 px-4 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isSavingImage ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -1715,7 +1699,7 @@ function StockCatalogContent() {
                   deleteGroupConfirmCode.trim().toUpperCase() !==
                     deleteGroupTarget.code.toUpperCase()
                 }
-                className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 {isDeletingGroup && <Loader2 size={13} className="animate-spin" />}
                 <span>Delete Market</span>
@@ -1757,7 +1741,7 @@ function StockCatalogContent() {
                 type="button"
                 onClick={handleConfirmDeleteKind}
                 disabled={isDeletingKind}
-                className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isDeletingKind && <Loader2 size={13} className="animate-spin" />}
                 <span>Delete Category</span>
@@ -1800,7 +1784,7 @@ function StockCatalogContent() {
                 type="button"
                 onClick={handleConfirmDeleteItem}
                 disabled={isDeletingItem}
-                className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isDeletingItem && <Loader2 size={13} className="animate-spin" />}
                 <span>Remove Stock</span>
@@ -1842,7 +1826,7 @@ function StockCatalogContent() {
                 type="button"
                 onClick={handleConfirmDeleteLogo}
                 disabled={isDeletingImage}
-                className="px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isDeletingImage && <Loader2 size={13} className="animate-spin" />}
                 <span>Delete Logo</span>

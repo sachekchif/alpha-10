@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Modal, Drawer, Switch } from 'antd';
+import { Drawer, Switch } from 'antd';
 import {
   ArrowLeft, PieChart, Pencil, Trash2, X, Loader2, AlertCircle,
   Plus, Check, Star, GripVertical, Wifi, Clock, TrendingUp, Upload,
 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { errorMessage } from '@/lib/apiError';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetMutualFundContentQuery,
@@ -82,17 +84,17 @@ function MutualFundDetailContent() {
   const [dirtyHoldingIdxs, setDirtyHoldingIdxs] = useState<Record<number, boolean>>({});
   const [busyHoldingIdx, setBusyHoldingIdx] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (fund) {
-      const fundAny = fund as any;
-      setAllocations(fundAny.allocations ?? []);
-      setHoldings(fundAny.holdings ?? []);
-      setAllocDirty(false);
-      setHoldingsDirty(false);
-      setDirtyAllocIdxs({});
-      setDirtyHoldingIdxs({});
-    }
-  }, [fund]);
+  // Reset the editable rows whenever a fresh copy of the fund arrives (adjusting state during render).
+  const [syncedFund, setSyncedFund] = useState<typeof fund>(undefined);
+  if (fund && fund !== syncedFund) {
+    setSyncedFund(fund);
+    setAllocations(fund.allocations ?? []);
+    setHoldings(fund.holdings ?? []);
+    setAllocDirty(false);
+    setHoldingsDirty(false);
+    setDirtyAllocIdxs({});
+    setDirtyHoldingIdxs({});
+  }
 
   function openEdit() {
     if (!fund) return;
@@ -136,8 +138,8 @@ function MutualFundDetailContent() {
       await updateFund({ id, body: formattedBody }).unwrap();
       toast.success('Mutual fund updated successfully.', 'Updated');
       setIsEditing(false);
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Update failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Update failed.', 'Error');
     }
   }
 
@@ -146,8 +148,8 @@ function MutualFundDetailContent() {
       await deleteFund(id).unwrap();
       toast.success('Fund deleted.', 'Deleted');
       router.push('/dashboard/retail/mutual-funds');
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Delete failed.', 'Delete Failed');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Delete failed.', 'Delete Failed');
     }
   }
 
@@ -210,8 +212,8 @@ function MutualFundDetailContent() {
         return copy;
       });
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to save allocation row.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Failed to save allocation row.', 'Error');
     } finally {
       setBusyAllocIdx(null);
     }
@@ -226,8 +228,8 @@ function MutualFundDetailContent() {
         await deleteAllocationRowApi({ id, allocationId: row.id }).unwrap();
         toast.success(`Removed "${row.assetName || 'allocation'}".`, 'Allocation Deleted');
         refetch();
-      } catch (err: any) {
-        toast.error(err?.data?.statusMessage || 'Failed to delete allocation.', 'Error');
+      } catch (err) {
+        toast.error(errorMessage(err) || 'Failed to delete allocation.', 'Error');
       } finally {
         setBusyAllocIdx(null);
       }
@@ -248,8 +250,8 @@ function MutualFundDetailContent() {
       setAllocDirty(false);
       setDirtyAllocIdxs({});
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Save failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Save failed.', 'Error');
     }
   }
 
@@ -310,8 +312,8 @@ function MutualFundDetailContent() {
         return copy;
       });
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Failed to save holding row.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Failed to save holding row.', 'Error');
     } finally {
       setBusyHoldingIdx(null);
     }
@@ -326,8 +328,8 @@ function MutualFundDetailContent() {
         await deleteHoldingRowApi({ id, holdingId: row.id }).unwrap();
         toast.success(`Removed "${row.holdingName || 'holding'}".`, 'Holding Deleted');
         refetch();
-      } catch (err: any) {
-        toast.error(err?.data?.statusMessage || 'Failed to delete holding.', 'Error');
+      } catch (err) {
+        toast.error(errorMessage(err) || 'Failed to delete holding.', 'Error');
       } finally {
         setBusyHoldingIdx(null);
       }
@@ -348,8 +350,8 @@ function MutualFundDetailContent() {
       setHoldingsDirty(false);
       setDirtyHoldingIdxs({});
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.statusMessage || 'Save failed.', 'Error');
+    } catch (err) {
+      toast.error(errorMessage(err) || 'Save failed.', 'Error');
     }
   }
 
@@ -519,7 +521,7 @@ function MutualFundDetailContent() {
                           <button
                             onClick={saveAllocations}
                             disabled={isSavingAlloc}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-xl transition disabled:opacity-60 cursor-pointer"
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-xl transition disabled:opacity-60 cursor-pointer"
                           >
                             {isSavingAlloc ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Check size={12} /> Save Allocations</>}
                           </button>
@@ -645,7 +647,7 @@ function MutualFundDetailContent() {
                           <button
                             onClick={saveHoldings}
                             disabled={isSavingHoldings}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-xl transition disabled:opacity-60 cursor-pointer"
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-xl transition disabled:opacity-60 cursor-pointer"
                           >
                             {isSavingHoldings ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Check size={12} /> Save Holdings</>}
                           </button>
@@ -1011,7 +1013,7 @@ function MutualFundDetailContent() {
               <button
                 type="submit"
                 disabled={isUpdating}
-                className="w-full py-3.5 px-4 bg-[#961A1C] hover:bg-[#7a1517] text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full py-3.5 px-4 bg-gray-950 hover:bg-gray-800 text-white font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {isUpdating ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -1025,43 +1027,16 @@ function MutualFundDetailContent() {
         )}
       </Drawer>
 
-      {/* Delete confirmation (Ant Design Modal) */}
-      <Modal
-        open={Boolean(isConfirmDelete)}
+      <ConfirmDialog
+        open={isConfirmDelete}
+        title="Delete this mutual fund?"
+        message={`"${fund?.displayName ?? 'This fund'}", with its allocations and holdings, will be removed from the app for every customer. This cannot be undone.`}
+        confirmText="Delete fund"
+        danger
+        loading={isDeleting}
+        onConfirm={handleDelete}
         onCancel={() => setIsConfirmDelete(false)}
-        footer={null}
-        width={420}
-        centered
-        destroyOnClose
-        maskClosable={false}
-      >
-        <div className="py-2 text-center">
-          <div className="flex justify-center mb-4">
-            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600">
-              <Trash2 size={22} />
-            </div>
-          </div>
-          <h3 className="text-base font-bold text-gray-900 dark:text-white mb-2">Delete Mutual Fund</h3>
-          <p className="text-gray-500 dark:text-gray-400 mb-6 text-sm">
-            Are you sure you want to delete <strong className="text-gray-800 dark:text-white">&ldquo;{fund?.displayName}&rdquo;</strong>? This cannot be undone.
-          </p>
-          <div className="flex gap-3">
-            <button
-              onClick={() => setIsConfirmDelete(false)}
-              className="flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-white font-semibold rounded-xl transition-colors text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl transition-colors text-sm disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {isDeleting ? <><Loader2 size={14} className="animate-spin" /> Deleting...</> : 'Delete Fund'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      />
     </div>
   );
 }

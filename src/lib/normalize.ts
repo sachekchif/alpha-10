@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- these helpers read backend response shapes that are not typed and have changed over time; every value is checked before use. */
 import type {
   StockGroup,
   StockKind,

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -23,7 +24,8 @@ function CheckEmailContent() {
     try {
       await forgotPassword({ email }).unwrap();
       toast.success(`Reset link re-sent to ${email}`, 'Email Sent');
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       toast.error('Failed to resend email. Please try again.', 'Error');
     } finally {
       setIsResending(false);

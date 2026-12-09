@@ -40,8 +40,7 @@ export function TableSkeletonRows({
           key={rowIdx}
           className="animate-pulse hover:bg-gray-50/20 dark:hover:bg-gray-800/20 transition-colors"
         >
-          {cols.map((col, colIdx) => {
-            const isLast = colIdx === cols.length - 1;
+          {cols.map((col, colIdx) => {
             const alignCls =
               col.align === 'center'
                 ? 'text-center'
@@ -50,15 +49,13 @@ export function TableSkeletonRows({
                   : 'text-left';
 
             const stickyCls = col.stickyRight
-              ? 'sticky right-0 bg-white dark:bg-gray-900 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]'
+              ? ''
               : '';
 
             return (
               <td
                 key={colIdx}
-                className={`px-3 py-2.5 align-middle border-b ${
-                  !isLast ? 'border-r' : ''
-                } border-gray-200 dark:border-gray-800 ${alignCls} ${stickyCls}`}
+                className={`px-4 py-3 align-middle ${alignCls} ${stickyCls}`}
               >
                 {col.type === 'checkbox' && (
                   <div className="w-4 h-4 bg-gray-200 dark:bg-gray-800 rounded mx-auto" />

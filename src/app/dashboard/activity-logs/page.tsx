@@ -1,15 +1,16 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import { Pill } from '@/components/ui/Record';
 import React, { useState } from 'react';
 import { useGetAuditTrailQuery, type AuditTrailEntry } from '@/auth/services/adminApi';
 import { Select, Dropdown } from 'antd';
-import { Search, ChevronLeft, ChevronRight, User, AlertCircle, FileText, X, Copy, Check, MoreVertical } from 'lucide-react';
+import { Search, User, AlertCircle, FileText, X, Copy, Check, MoreVertical, Activity, Clock, Users, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TableSkeletonRows, TableSkeletonCol } from '@/components/TableSkeleton';
-import { AdminMetric, AdminPageShell, AdminPanel } from '@/components/dashboard/AdminPageShell';
 
 const ACTIVITY_LOGS_SKELETON_COLS: TableSkeletonCol[] = [
-  { type: 'checkbox', align: 'center' },
   { type: 'text', width: 'w-24' },
   { type: 'avatar', width: 'w-28' },
   { type: 'text', width: 'w-20' },
@@ -44,7 +45,6 @@ export default function ActivityLogsPage() {
 
   const auditEvents = response?.data?.items || response?.data?.data || [];
   const totalCount = response?.data?.totalCount || 0;
-  const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
   const modules = [
     'AdminUser', 'RetailKyc', 'CorporateOnboard', 'InvestmentEducation',
@@ -64,22 +64,12 @@ export default function ActivityLogsPage() {
     ...actions.map(a => ({ value: a, label: a }))
   ];
 
-  const getStatusPill = (action: string) => {
-    switch (action?.toLowerCase()) {
-      case 'approved':
-      case 'created':
-      case 'success':
-        return 'text-emerald-700 bg-emerald-50 border border-emerald-200';
-      case 'rejected':
-      case 'deleted':
-        return 'text-red-700 bg-red-50 border border-red-200';
-      case 'updated':
-      case 'initiated':
-      case 'requested':
-        return 'text-teal-700 bg-teal-50 border border-teal-200';
-      default:
-        return 'text-gray-700 bg-gray-50 border border-gray-200';
-    }
+  const actionTone = (action: string) => {
+    const a = action?.toLowerCase();
+    if (a === 'approved' || a === 'created' || a === 'success') return 'good' as const;
+    if (a === 'rejected' || a === 'deleted') return 'bad' as const;
+    if (a === 'updated' || a === 'initiated' || a === 'requested') return 'warn' as const;
+    return 'off' as const;
   };
 
   const formatDate = (dateString?: string) => {
@@ -103,30 +93,30 @@ export default function ActivityLogsPage() {
   };
 
   return (
-    <AdminPageShell
-      title="Activity Logs"
-      description="Audit trail of administrative actions and system events."
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminMetric
-          label="Audit records"
-          value={totalCount.toLocaleString()}
-          detail="Total records returned by the Admin API"
-          isLoading={isLoading}
-          error={isError ? 'Activity count could not be loaded.' : undefined}
-          onRetry={() => void refetch()}
-        />
-      </div>
+    <div className="w-full pb-12">
+      <Hero
+        title="Activity Logs"
+        subtitle="Every administrative action and system event, newest first."
+        loading={isLoading}
+        error={isError}
+        actions={
+          <>
+            <button type="button" onClick={() => void refetch()} disabled={isLoading} className="btn-quiet">
+              <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} /> Refresh
+            </button>
+          </>
+        }
+        stats={[
+          { label: 'Audit records', value: totalCount.toLocaleString(), hint: 'Everything recorded so far', icon: <Activity size={18} /> },
+          { label: 'Latest action', value: auditEvents[0] ? formatDate(auditEvents[0].createdAt || auditEvents[0].timestamp).split(',')[0] : 'None', hint: 'Most recent entry shown', icon: <Clock size={18} /> },
+          { label: 'People on this page', value: new Set(auditEvents.map((e) => e.performedByName || 'Unknown')).size, hint: 'Staff behind these entries', icon: <Users size={18} /> },
+        ]}
+      />
 
-      <AdminPanel
-        title="Audit trail"
-        description="Review activity, filter records, and inspect event details."
-        actions={<span className="text-sm text-gray-500" aria-live="polite">{totalCount.toLocaleString()} records</span>}
-      >
-        <div className="flex flex-col overflow-hidden">
-        
+      <div className="flex flex-col">
+
         {/* Always-Visible Filter Toolbar */}
-        <div className="p-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="table-toolbar mb-3">
           <div className="flex flex-wrap items-center gap-2 flex-1">
             {/* Search by Reference ID */}
             <div className="relative min-w-[200px] max-w-xs flex-1">
@@ -180,10 +170,6 @@ export default function ActivityLogsPage() {
             )}
           </div>
 
-          {/* Record Count */}
-          <div className="text-[11px] text-gray-400 font-mono">
-            {totalCount > 0 && `${totalCount} records`}
-          </div>
         </div>
 
         {/* Table Content */}
@@ -193,24 +179,21 @@ export default function ActivityLogsPage() {
               <AlertCircle size={24} className="text-red-500" />
             </div>
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Failed to load activity logs</h3>
-            <button onClick={() => refetch()} className="mt-3 px-3 py-1.5 bg-[#961A1C] text-white rounded text-xs font-medium hover:bg-[#7a1517] transition-colors cursor-pointer">
+            <button onClick={() => refetch()} className="mt-3 px-3 py-1.5 bg-gray-950 text-white rounded text-xs font-medium hover:bg-gray-800 transition-colors cursor-pointer">
               Try Again
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="platform-table w-full text-left text-xs border-collapse">
-              <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 uppercase tracking-wider font-mono">
+              <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/75 dark:bg-gray-800/80 font-mono">
                 <tr>
-                  <th className="px-3 py-2 w-10 text-center border-b border-r border-gray-200 dark:border-gray-700">
-                    <input type="checkbox" className="rounded-sm border-gray-300 text-[#961A1C] focus:ring-[#961A1C]" />
-                  </th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Timestamp</th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Actor</th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Module</th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Action</th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 whitespace-nowrap">Reference ID</th>
-                  <th className="px-3 py-2 border-b border-r border-gray-200 dark:border-gray-700 w-full">Action Details</th>
+                  <th className="px-3 py-2 border-b whitespace-nowrap">Timestamp</th>
+                  <th className="px-3 py-2 border-b whitespace-nowrap">Actor</th>
+                  <th className="px-3 py-2 border-b whitespace-nowrap">Module</th>
+                  <th className="px-3 py-2 border-b whitespace-nowrap">Action</th>
+                  <th className="px-3 py-2 border-b whitespace-nowrap">Reference ID</th>
+                  <th className="px-3 py-2 border-b w-full">Action Details</th>
                   <th className="px-3 py-2 w-16 text-right border-b border-gray-200 dark:border-gray-700 sticky right-0 bg-gray-100 dark:bg-gray-800 z-10 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">Actions</th>
                 </tr>
               </thead>
@@ -219,7 +202,7 @@ export default function ActivityLogsPage() {
                   <TableSkeletonRows rows={8} columns={ACTIVITY_LOGS_SKELETON_COLS} />
                 ) : auditEvents.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center">
+                    <td colSpan={7} className="p-12 text-center">
                       <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-3 border border-gray-200 dark:border-gray-700">
                         <FileText size={24} className="text-gray-400" />
                       </div>
@@ -230,52 +213,22 @@ export default function ActivityLogsPage() {
                 ) : (
                   auditEvents.map((event, index) => (
                   <tr key={event.id || index} className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors group">
-                    <td className="px-3 py-2 text-center align-middle border-b border-r border-gray-200 dark:border-gray-800">
-                      <input type="checkbox" className="rounded-sm border-gray-300 text-[#961A1C] focus:ring-[#961A1C] cursor-pointer" />
+                    <td className="whitespace-nowrap text-[13px] text-gray-600">{formatDate(event.createdAt || event.timestamp)}</td>
+                    <td className="whitespace-nowrap">
+                      <div className="font-medium text-gray-900 dark:text-gray-100">{event.performedByName || 'Unknown'}</div>
+                      <div className="text-xs text-gray-500">{event.performedByRole || event.performedByEmail}</div>
                     </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                      {formatDate(event.createdAt || event.timestamp)}
+                    <td className="whitespace-nowrap text-[13px]">{event.module?.replace(/([A-Z])/g, ' $1').trim() || 'System'}</td>
+                    <td className="whitespace-nowrap">
+                      <Pill tone={actionTone(event.action)}>{event.action}</Pill>
                     </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-5 h-5 rounded bg-gray-200 dark:bg-gray-700 flex items-center justify-center shrink-0 text-[10px] font-bold text-gray-600 dark:text-gray-300">
-                          {event.performedByName ? event.performedByName.charAt(0).toUpperCase() : <User size={10} />}
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="font-medium text-gray-900 dark:text-gray-100 leading-tight">
-                            {event.performedByName || 'Unknown'}
-                          </span>
-                          {(event.performedByRole || event.performedByEmail) && (
-                            <span className="text-[10px] text-gray-400 font-mono leading-tight">
-                              {event.performedByRole || event.performedByEmail}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap font-mono text-[11px] text-gray-700 dark:text-gray-300">
-                      {event.module?.replace(/([A-Z])/g, ' $1').trim() || 'System'}
-                    </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-semibold ${getStatusPill(event.action)}`}>
-                        {event.action}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                      {event.referenceId ? (
-                        <span className="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded text-gray-700 dark:text-gray-300">
-                          {event.referenceId}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td className="px-3 py-2 align-middle border-b border-r border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 text-xs min-w-[200px]" title={event.description}>
-                      {event.description || '—'}
-                    </td>
+                    <td className="max-w-[130px] truncate text-[13px] text-gray-500" title={event.referenceId}>{event.referenceId || '—'}</td>
+                    <td className="min-w-[200px] text-[13px] text-gray-700 dark:text-gray-300" title={event.description}>{event.description || '—'}</td>
                     <td className="px-3 py-2 align-middle border-b border-gray-200 dark:border-gray-800 text-right whitespace-nowrap sticky right-0 bg-white dark:bg-gray-900 z-10 group-hover:bg-gray-50 dark:group-hover:bg-gray-850 shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.06)]">
                       <div className="flex items-center justify-end gap-1.5">
                         <button 
                           onClick={() => setSelectedEvent(event)}
-                          className="text-[11px] font-medium text-[#961A1C] hover:bg-[#961A1C]/10 px-2.5 py-0.5 rounded border border-[#961A1C]/20 hover:border-[#961A1C]/40 transition-colors"
+                          className="btn-ink btn-ink--sm"
                         >
                           Details
                         </button>
@@ -321,35 +274,8 @@ export default function ActivityLogsPage() {
           </div>
         )}
 
-        {/* Pagination Footer */}
-        {!isLoading && !isError && auditEvents.length > 0 && (
-          <div className="flex items-center justify-between px-3.5 py-2 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 mt-auto text-xs">
-            <span className="text-gray-500 font-mono text-[11px]">
-              Showing {auditEvents.length} of {totalCount} records
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500 font-mono text-[11px]">Page {page} of {totalPages}</span>
-              <div className="flex items-center gap-1">
-                <button 
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button 
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages || totalPages === 0}
-                  className="p-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-30 transition-colors"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {!isLoading && !isError && totalCount > 0 && <Pager page={page} pageSize={pageSize} total={totalCount} onChange={setPage} />}
       </div>
-      </AdminPanel>
 
       {/* Details Drawer Overlay */}
       <AnimatePresence>
@@ -378,12 +304,12 @@ export default function ActivityLogsPage() {
               
               <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-6">
                 <div>
-                  <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1 block">Date & Time</label>
+                  <label className="text-[11px] font-bold text-gray-400 mb-1 block">Date & Time</label>
                   <p className="text-sm font-medium text-gray-900 dark:text-white">{formatDate(selectedEvent.createdAt || selectedEvent.timestamp)}</p>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 block">Actor</label>
+                  <label className="text-[11px] font-bold text-gray-400 mb-2 block">Actor</label>
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden">
                       {selectedEvent.performedByName ? (
@@ -404,20 +330,20 @@ export default function ActivityLogsPage() {
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Module & Action</label>
+                  <label className="text-[11px] font-bold text-gray-400 mb-1.5 block">Module & Action</label>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
                       {selectedEvent.module?.replace(/([A-Z])/g, ' $1').trim() || 'System'}
                     </span>
                     <span className="text-gray-300 dark:text-gray-700">•</span>
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide ${getStatusPill(selectedEvent.action)}`}>
+                    <Pill tone={actionTone(selectedEvent.action)}>
                       {selectedEvent.action}
-                    </span>
+                    </Pill>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Description</label>
+                  <label className="text-[11px] font-bold text-gray-400 mb-1.5 block">Description</label>
                   <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 p-3.5 rounded-lg leading-relaxed border border-gray-100 dark:border-gray-700/50">
                     {selectedEvent.description || 'No additional details provided.'}
                   </p>
@@ -425,7 +351,7 @@ export default function ActivityLogsPage() {
 
                 <div className="flex flex-col gap-4 mt-2">
                   <div>
-                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Event ID</label>
+                    <label className="text-[11px] font-bold text-gray-400 mb-1.5 block">Event ID</label>
                     <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700">
                       <span className="font-mono text-xs text-gray-600 dark:text-gray-300 truncate mr-2">{selectedEvent.id || 'N/A'}</span>
                       {selectedEvent.id && (
@@ -438,7 +364,7 @@ export default function ActivityLogsPage() {
                   
                   {selectedEvent.referenceId && (
                     <div>
-                      <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Reference ID</label>
+                      <label className="text-[11px] font-bold text-gray-400 mb-1.5 block">Reference ID</label>
                       <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700">
                         <span className="font-mono text-xs text-gray-600 dark:text-gray-300 truncate mr-2">{selectedEvent.referenceId}</span>
                         <button onClick={() => selectedEvent.referenceId && handleCopy(selectedEvent.referenceId, 'ref')} className="p-1.5 text-gray-400 hover:text-[#961A1C] transition-colors bg-white dark:bg-gray-900 shadow-sm rounded-md border border-gray-200 dark:border-gray-700 shrink-0">
@@ -453,6 +379,6 @@ export default function ActivityLogsPage() {
           </div>
         )}
       </AnimatePresence>
-    </AdminPageShell>
+    </div>
   );
 }

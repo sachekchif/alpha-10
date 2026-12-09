@@ -1,20 +1,10 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
+import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Modal, Select, Switch, Tooltip } from 'antd';
-import {
-  ShieldCheck,
-  Search,
-  RefreshCw,
-  AlertCircle,
-  Loader2,
-  Lock,
-  Check,
-  RotateCcw,
-  ChevronDown,
-  ChevronRight,
-  ArrowRight,
-} from 'lucide-react';
+import { ShieldCheck, Search, RefreshCw, AlertCircle, Loader2, Lock, Check, RotateCcw, ChevronDown, ChevronRight, ArrowRight, Users } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetPermissionsQuery,
@@ -162,7 +152,8 @@ function RolesPermissionsContent() {
       setEdits({});
       setIsReviewOpen(false);
       refetch();
-    } catch (err: any) {
+    } catch (caught: unknown) {
+      const err = caught as ApiFailure;
       const msg =
         err?.data?.statusMessage ||
         err?.data?.detail ||
@@ -202,48 +193,39 @@ function RolesPermissionsContent() {
     setCollapsedModules((prev) => ({ ...prev, [mod]: !prev[mod] }));
   };
 
-  const errStatus = (error as any)?.status || (error as any)?.data?.statusCode;
+  const errStatus = (error as ApiFailure | undefined)?.status || (error as ApiFailure | undefined)?.data?.statusCode;
   const isForbidden = errStatus === 401 || errStatus === 403;
 
   return (
     <div className="space-y-4 pb-16 w-full font-sans">
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Roles &amp; Permissions
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Choose what each admin role is allowed to do across the dashboard. Super Admin always has full access.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
-          {pendingChanges.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsReviewOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#961A1C] hover:bg-[#7a1517] rounded-md shadow-xs transition cursor-pointer"
-            >
-              <Check size={14} />
-              <span>Review &amp; Save ({pendingChanges.length})</span>
+      <Hero
+        title="Roles & Permissions"
+        subtitle="Choose what each admin role can do. Super Admin always has full access."
+        loading={isFetching && matrix.actions.length === 0}
+        error={isError}
+        actions={
+          <>
+            <button type="button" onClick={() => refetch()} disabled={isFetching} className="btn-quiet">
+              <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} /> Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {pendingChanges.length > 0 && (
+              <button type="button" onClick={() => setIsReviewOpen(true)} className="btn-ink">
+                <Check size={14} /> Review and save ({pendingChanges.length})
+              </button>
+            )}
+          </>
+        }
+        stats={[
+          { label: 'Roles', value: matrix.roles.length, hint: 'Admin roles in use', icon: <Users size={18} /> },
+          { label: 'Capabilities', value: matrix.actions.length, hint: 'Things a role can be allowed to do', icon: <ShieldCheck size={18} /> },
+          { label: 'Unsaved changes', value: pendingChanges.length, hint: 'Review and save to apply', icon: <RotateCcw size={18} /> },
+        ]}
+      />
 
       {/* ── Main Content Card ─────────────────────────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 rounded-md border border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden flex flex-col">
+      <div className="flex flex-col">
         {/* Filters Toolbar */}
-        <div className="px-3.5 py-2.5 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900 flex flex-wrap items-center gap-2.5 text-xs">
+        <div className="table-toolbar mb-3">
           <div className="relative min-w-[220px] flex-1 max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={13} />
             <input
@@ -310,14 +292,14 @@ function RolesPermissionsContent() {
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {isForbidden
                     ? "You don't have permission to view or change role permissions."
-                    : (error as any)?.data?.statusMessage ||
+                    : (error as ApiFailure | undefined)?.data?.statusMessage ||
                       'Could not load the role permissions matrix right now.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => refetch()}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#961A1C] hover:bg-[#7e1517] text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
               >
                 <span>Try Again</span>
               </button>
@@ -342,9 +324,9 @@ function RolesPermissionsContent() {
           ) : (
             <div className="overflow-x-auto">
               <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/80 dark:bg-gray-800/80 uppercase tracking-wider">
+                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/80 dark:bg-gray-800/80">
                   <tr>
-                    <th className="px-4 py-2.5 min-w-[260px] border-b border-r border-gray-200 dark:border-gray-700 sticky left-0 bg-gray-100 dark:bg-gray-800 z-20">
+                    <th className="px-4 py-2.5 min-w-[260px] border-b sticky left-0 bg-gray-100 dark:bg-gray-800 z-20">
                       Capability
                     </th>
                     {matrix.roles.map((role) => {
@@ -386,7 +368,7 @@ function RolesPermissionsContent() {
                               ) : (
                                 <ChevronDown size={14} className="text-gray-500" />
                               )}
-                              <span className="text-xs font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wider">
+                              <span className="text-xs font-bold text-gray-800 dark:text-gray-200">
                                 {moduleName}
                               </span>
                               <span className="text-[11px] text-gray-400 font-medium">
@@ -401,7 +383,7 @@ function RolesPermissionsContent() {
                               key={act.raw}
                               className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors"
                             >
-                              <td className="px-4 py-2.5 align-middle border-b border-r border-gray-200 dark:border-gray-800 sticky left-0 bg-white dark:bg-gray-900 z-10">
+                              <td className="px-4 py-2.5 align-middle border-b sticky left-0 bg-white dark:bg-gray-900 z-10">
                                 <div className="font-medium text-xs text-gray-900 dark:text-white">
                                   {act.label}
                                 </div>
@@ -487,7 +469,7 @@ function RolesPermissionsContent() {
                 type="button"
                 onClick={() => setIsReviewOpen(true)}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
               >
                 <Check size={13} />
                 <span>Review &amp; Save</span>
@@ -575,7 +557,7 @@ function RolesPermissionsContent() {
               type="button"
               onClick={handleConfirmSave}
               disabled={isSaving}
-              className="px-4 py-1.5 rounded-md bg-[#961A1C] hover:bg-[#7a1517] text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-1.5 rounded-md bg-gray-950 hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
               <span>Save Permissions</span>

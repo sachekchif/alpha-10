@@ -75,7 +75,19 @@ export default function TablesRow({ role }: { role: string }) {
   );
 }
 
-function TransactionRow({ user, type, amount, status, date }: any) {
+function TransactionRow({
+  user,
+  type,
+  amount,
+  status,
+  date,
+}: {
+  user: string;
+  type: string;
+  amount: string;
+  status: string;
+  date: string;
+}) {
   const getStatusBadge = (s: string) => {
     switch (s) {
       case 'Success': return 'bg-emerald-100 text-emerald-700';
@@ -98,7 +110,7 @@ function TransactionRow({ user, type, amount, status, date }: any) {
   );
 }
 
-function UserRow({ name, type, kyc, date }: any) {
+function UserRow({ name, type, kyc, date }: { name: string; type: string; kyc: string; date: string }) {
   const getKycBadge = (k: string) => {
     switch (k) {
       case 'Approved': return 'bg-emerald-100 text-emerald-700';

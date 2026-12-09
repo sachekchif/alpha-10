@@ -1,3 +1,4 @@
+import type { ApiFailure } from '@/lib/apiError';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import {
   LoginRequest,
@@ -46,7 +47,8 @@ export const authApi = createApi({
       async onQueryStarted(arg, { queryFulfilled }) {
         try {
           await queryFulfilled;
-        } catch (err: unknown) {
+        } catch (caught: unknown) {
+          const err = caught as ApiFailure;
           const fetchErr = err as { error?: { status?: string } };
           if (fetchErr?.error?.status === 'FETCH_ERROR') {
             console.warn('[authApi] Backend API is unreachable.');

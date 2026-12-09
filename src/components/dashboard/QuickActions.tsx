@@ -35,7 +35,19 @@ export default function QuickActions({ role }: { role: string }) {
   );
 }
 
-function ActionCard({ icon: Icon, label, color, hover, text }: any) {
+function ActionCard({
+  icon: Icon,
+  label,
+  color,
+  hover,
+  text,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  color: string;
+  hover: string;
+  text: string;
+}) {
   return (
     <button className={`w-full p-4 rounded-xl flex flex-col items-center justify-center gap-3 transition-all duration-200 ${color} ${hover} ${text} group disabled:opacity-50`}>
       <Icon size={24} className="group-hover:scale-110 transition-transform duration-200" />
