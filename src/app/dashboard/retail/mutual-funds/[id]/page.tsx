@@ -9,9 +9,13 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { errorMessage } from '@/lib/apiError';
+import { listFrom } from '@/lib/listFrom';
+import { Field, FieldGrid } from '@/components/ui/FieldGrid';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetMutualFundContentQuery,
+  useGetMutualFundContentsQuery,
+  type MutualFundContent,
   useUpdateMutualFundContentMutation,
   useDeleteMutualFundContentMutation,
   useUpdateMutualFundAllocationsMutation,
@@ -65,6 +69,9 @@ function MutualFundDetailContent() {
   const [deleteHoldingRowApi] = useDeleteMutualFundHoldingMutation();
 
   const fund = data?.data;
+  // If the details request fails, show what the funds list already knows about this fund.
+  const listQ = useGetMutualFundContentsQuery(undefined, { skip: !isError });
+  const listed = isError ? listFrom<MutualFundContent>(listQ.data?.data).find((item) => item.id === id) : undefined;
 
   // Edit overview state
   const [isEditing, setIsEditing] = useState(false);
@@ -370,7 +377,7 @@ function MutualFundDetailContent() {
             <ArrowLeft size={14} /> Back to Mutual Funds
           </button>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-            {fund?.displayName || 'Loading Fund Details...'}
+            {fund?.displayName || listed?.displayName || (isLoading || listQ.isLoading ? 'Loading fund…' : 'Fund details')}
           </h1>
           {fund && (
             <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
@@ -408,6 +415,8 @@ function MutualFundDetailContent() {
           <Loader2 size={28} className="animate-spin text-[#961A1C]" />
           <span className="text-sm font-medium">Loading mutual fund analysis...</span>
         </div>
+      ) : isError && listed ? (
+        <ListedFundFallback fund={listed} onRetry={() => void refetch()} />
       ) : isError || !fund ? (
         <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-12 flex flex-col items-center gap-3 text-gray-400">
           <AlertCircle size={28} className="text-[#961A1C]" />
@@ -1037,6 +1046,35 @@ function MutualFundDetailContent() {
         onConfirm={handleDelete}
         onCancel={() => setIsConfirmDelete(false)}
       />
+    </div>
+  );
+}
+
+/** Read-only: editing from the shorter list record could overwrite details we never received. */
+function ListedFundFallback({ fund, onRetry }: { fund: MutualFundContent; onRetry: () => void }) {
+  return (
+    <div className="space-y-4">
+      <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="font-semibold">The fund details API is not working.</p>
+        <p className="mt-1">
+          Showing the basic information from the funds list. Allocations, holdings and editing are unavailable until it responds.
+        </p>
+        <button type="button" onClick={onRetry} className="mt-2 cursor-pointer font-semibold underline">
+          Try again
+        </button>
+      </div>
+      <div className="rounded-2xl border border-gray-200/80 p-6 dark:border-gray-800">
+        <FieldGrid columns={3}>
+          <Field label="Fund ID" value={fund.fundId} mono />
+          <Field label="Status" value={fund.isActive === false ? 'Inactive' : 'Active'} />
+          <Field label="Featured" value={fund.isRecommended ? 'Yes' : 'No'} />
+          <Field label="Risk level" value={fund.riskLevel} />
+          <Field label="Expected return" value={fund.expectedYieldLabel} />
+          <Field label="Lock-in duration" value={fund.durationLabel} />
+          <Field label="Description" value={fund.shortDescription} />
+          <Field label="How you earn" value={fund.howYouEarnText} />
+        </FieldGrid>
+      </div>
     </div>
   );
 }

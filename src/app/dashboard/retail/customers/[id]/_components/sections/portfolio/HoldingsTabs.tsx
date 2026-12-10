@@ -178,7 +178,7 @@ export function HoldingsTabs({
 }) {
   return (
     <SectionCard title="Holdings">
-      <div role="tablist" aria-label="Product" className="-mt-1 mb-4 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
+      <div role="tablist" aria-label="Product" className="-mt-1 mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-gray-200 dark:border-gray-800">
         {HOLDING_TABS.map((t) => (
           <button
             key={t.id}

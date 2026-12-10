@@ -5,8 +5,6 @@ import {
   useGetRetailUserKycQuery,
   useGetRiskProfileQuery,
   useGetSymplusNetworthQuery,
-  useGetPortfolioGroupsQuery,
-  type PortfolioGroupsPayload,
   type RetailUser,
   type RetailUserSummary,
 } from '@/auth/services/retailApi';
@@ -25,6 +23,7 @@ export type AttentionItem = {
 };
 
 import { isNotFound } from '@/lib/apiError';
+import { usePortfolioSummary } from './sections/portfolio/usePortfolioSummary';
 
 export { errorMessage, isNotFound } from '@/lib/apiError';
 
@@ -37,13 +36,12 @@ export function useCustomer(userId: string) {
   const kycQ = useGetRetailUserKycQuery(userId, { skip: !userId });
   const riskQ = useGetRiskProfileQuery(userId, { skip: !userId });
   const networthQ = useGetSymplusNetworthQuery(userId, { skip: !userId });
-  const groupsQ = useGetPortfolioGroupsQuery(userId, { skip: !userId });
+  const portfolio = usePortfolioSummary(userId);
 
   const summary: RetailUserSummary | undefined = summaryQ.data?.data;
   const profile: RetailUser | undefined = summary?.profile;
   const kycRecord = (kycQ.data?.data as { kyc?: { status?: string; customerRiskCategory?: string } } | undefined)?.kyc;
   const risk = riskQ.data?.data;
-  const groupsPayload = groupsQ.data?.data as unknown as PortfolioGroupsPayload | undefined;
 
   const kycStatus = kycRecord?.status ?? summary?.kycStatus ?? null;
   const riskCategory = kycRecord?.customerRiskCategory ?? null;
@@ -92,7 +90,7 @@ export function useCustomer(userId: string) {
     summaryQ,
     kycQ,
     networthQ,
-    groupsQ,
+    portfolio,
     summary,
     profile,
     kycStatus,
@@ -100,7 +98,7 @@ export function useCustomer(userId: string) {
     risk,
     walletBalance: summary?.wallet?.balance,
     networth: networthQ.data?.data?.netWorthAmount,
-    invested: groupsPayload?.total,
+    invested: portfolio.invested,
     symplusId: summary?.customerId ?? summary?.customerAccount?.customerId,
     attention,
     openItems: attention.filter((a) => a.tone === 'warning' || a.tone === 'danger').length,

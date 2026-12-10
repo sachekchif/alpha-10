@@ -1,3 +1,4 @@
+import { flattenFundDetail } from '@/lib/fundDetail';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -512,6 +513,7 @@ export interface CreateLearnWebinarRequest {
 // ─── Support Management ──────────────────────────────────────────────────────
 export interface SupportCase {
   id: string;
+  userId?: string;
   caseNumber?: string;
   ticketNumber?: string;
   category?: string;
@@ -547,7 +549,21 @@ export interface WalletTransaction {
   timestamp: string;
 }
 
+export interface SupportMessage {
+  id: string;
+  authorName?: string;
+  authorType?: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
+
 export interface SupportCaseDetails extends SupportCase {
+  customerId?: string;
+  userId?: string;
+  slaDueAt?: string;
+  assignedAdminName?: string;
+  messages?: SupportMessage[];
   customerWallet?: {
     accountNumber?: string;
     balance?: number;
@@ -573,7 +589,15 @@ export interface SupportCaseDetailResponse {
     currency?: string;
     tier?: string;
   };
-  recentTransactions?: WalletTransaction[];
+  recentTransactions?: SupportTransaction[];
+}
+
+export interface SupportTransaction {
+  id: string;
+  amount: number;
+  transactionType?: string;
+  status?: string;
+  transactionDate?: string;
 }
 
 export interface SupportCategory {
@@ -907,6 +931,10 @@ export const adminApi = createApi({
 
     getMutualFundContent: builder.query<ApiResponse<MutualFundContent>, string>({
       query: (id) => `/admin/mutual-fund-contents/${id}`,
+      transformResponse: (response: ApiResponse<unknown>) => ({
+        ...response,
+        data: flattenFundDetail<MutualFundContent>(response.data),
+      }),
       providesTags: (_result, _error, id) => [{ type: 'MutualFundContent', id }],
     }),
 

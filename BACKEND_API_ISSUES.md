@@ -46,6 +46,14 @@ The Details button also calls `GET /admin/bill-payments/{id}`. Not tested.
 - Support tickets (`GET /admin/support/cases`) show "Customer / No email provided" on
   every row. Please confirm each item includes `customerName` and `customerEmail`.
 
+## 4. Found on the customer and support pages
+
+- Support ticket `SUP-20261108-0002` has a `userId` that `GET /retail/users/{userId}` answers with
+  404 "Retail customer not found." The panel cannot show that customer's email or phone.
+- `GET /admin/support/cases` and `/{id}` return no customer name or email (`customer` is null).
+- `GET /retail/users/{id}/portfolio/groups` listed only mutual funds for a customer who also has
+  11 open fixed return placements. The panel now adds them from the fixed returns list.
+
 ## What was not tested
 
 Only the calls made when a page opens. Create, update, delete, approve and upload calls

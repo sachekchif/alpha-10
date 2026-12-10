@@ -18,7 +18,7 @@ export function isSectionId(value: string | null): value is SectionId {
 
 export function SectionNav({ active, onChange }: { active: SectionId; onChange: (id: SectionId) => void }) {
   return (
-    <div role="tablist" aria-label="Customer sections" className="mb-5 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
+    <div role="tablist" aria-label="Customer sections" className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-gray-200 dark:border-gray-800">
       {SECTIONS.map((s) => {
         const selected = s.id === active;
         return (

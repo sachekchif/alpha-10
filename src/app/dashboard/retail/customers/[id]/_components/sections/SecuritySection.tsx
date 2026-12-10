@@ -48,8 +48,9 @@ type Login = {
 
 type Confirm = { title: string; message: string; confirmText: string; danger?: boolean; run: () => Promise<unknown>; done: string };
 
-const outline =
-  'cursor-pointer rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200';
+/** Red takes something away from the customer; black helps them back in. */
+const danger = 'btn-ink btn-ink--sm btn-ink--danger';
+const safe = 'btn-ink btn-ink--sm';
 
 function loginTone(status?: string) {
   if (/success|complete/i.test(status ?? '')) return 'success' as const;
@@ -116,7 +117,7 @@ export function SecuritySection({ userId }: { userId: string }) {
         /revoked/i.test(d.status ?? '') ? null : (
           <button
             type="button"
-            className="cursor-pointer text-sm font-medium text-red-700 hover:underline"
+            className={danger}
             onClick={() =>
               ask({
                 title: 'Revoke this device?',
@@ -178,7 +179,7 @@ export function SecuritySection({ userId }: { userId: string }) {
             <button
               type="button"
               disabled={!bioLogin && !bioTx}
-              className={`${outline} disabled:cursor-not-allowed disabled:opacity-50`}
+              className={danger}
               onClick={() =>
                 ask({
                   title: 'Turn off biometrics?',
@@ -201,7 +202,7 @@ export function SecuritySection({ userId }: { userId: string }) {
             <button
               type="button"
               disabled={!questions}
-              className={`${outline} disabled:cursor-not-allowed disabled:opacity-50`}
+              className={danger}
               onClick={() =>
                 ask({
                   title: 'Reset security questions?',
@@ -223,7 +224,7 @@ export function SecuritySection({ userId }: { userId: string }) {
             </div>
             <button
               type="button"
-              className={outline}
+              className={safe}
               onClick={() =>
                 ask({
                   title: 'Clear failed sign-ins?',
@@ -245,7 +246,7 @@ export function SecuritySection({ userId }: { userId: string }) {
             <div className="flex gap-2">
               <button
                 type="button"
-                className={outline}
+                className={danger}
                 onClick={() =>
                   ask({
                     title: 'Reset PIN?',
@@ -261,7 +262,7 @@ export function SecuritySection({ userId }: { userId: string }) {
               </button>
               <button
                 type="button"
-                className={outline}
+                className={safe}
                 onClick={() =>
                   ask({
                     title: 'Send password reset?',

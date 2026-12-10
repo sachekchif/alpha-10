@@ -39,7 +39,7 @@ export function StatCard({
       </div>
       <div
         className={`mt-4 min-h-8 font-semibold tabular-nums tracking-[-0.03em] [overflow-wrap:anywhere] ${featured ? 'text-white' : 'text-gray-900 dark:text-white'} ${
-          typeof value === 'string' && value.length > 16 ? 'text-base' : 'text-[32px] leading-none'
+          typeof value === 'string' && value.length > 16 ? 'text-base' : typeof value === 'string' && value.length > 11 ? 'text-2xl' : 'text-[32px] leading-none'
         }`}
       >
         {loading ? (

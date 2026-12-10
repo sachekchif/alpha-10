@@ -85,3 +85,11 @@ export function maturityLabel(date?: string | null, now: Date = new Date()): str
 export function sumBy<T>(rows: T[], pick: (row: T) => number | undefined): number {
   return rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
 }
+
+/** Open placements: how many, their naira balance, and how many are in another currency (left out of the total). */
+export function openFixedReturns(rows: FixedReturnRow[]): { count: number; total: number; foreign: number } {
+  const open = rows.filter((r) => !isYes(r.is_closed_yesno));
+  const foreign = open.filter((r) => /^(usd|gbp|eur)$/i.test(r.currency_id?.trim() ?? ''));
+  const naira = open.filter((r) => !foreign.includes(r));
+  return { count: open.length, total: sumBy(naira, (r) => r.current_balance_amount), foreign: foreign.length };
+}

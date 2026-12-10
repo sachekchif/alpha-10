@@ -36,10 +36,10 @@ export function SummaryRow({ c }: { c: Customer }) {
         icon={<PiggyBank size={16} />}
         value={formatNaira(c.invested)}
         hint="Mutual funds, fixed returns and bonds"
-        loading={c.groupsQ.isLoading}
-        error={c.groupsQ.isError || (!c.groupsQ.isLoading && c.invested === undefined)}
-        errorDetail={errorMessage(c.groupsQ.error)}
-        onRetry={() => void c.groupsQ.refetch()}
+        loading={c.portfolio.loading}
+        error={c.portfolio.isError || (!c.portfolio.loading && c.invested === undefined)}
+        errorDetail={errorMessage(c.portfolio.error)}
+        onRetry={c.portfolio.refetch}
       />
       <StatCard
         label="Open items"

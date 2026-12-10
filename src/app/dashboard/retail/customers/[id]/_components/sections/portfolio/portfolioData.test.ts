@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gainLossPercent, isYes, maturityLabel, splitSymplusHoldings, sumBy } from './portfolioData.ts';
+import { gainLossPercent, isYes, maturityLabel, splitSymplusHoldings, sumBy , openFixedReturns} from './portfolioData.ts';
 
 test('splitSymplusHoldings handles list, error object and nothing', () => {
   assert.deepEqual(splitSymplusHoldings({ symplusHoldings: [{ a: 1 }] }), { rows: [{ a: 1 }] });
@@ -37,4 +37,14 @@ test('maturityLabel', () => {
 test('sumBy ignores missing values', () => {
   assert.equal(sumBy([{ v: 1 }, { v: undefined }, { v: 2.5 }], (r) => r.v), 3.5);
   assert.equal(sumBy([], () => 1), 0);
+});
+
+test('openFixedReturns counts open placements and totals the naira ones', () => {
+  const rows = [
+    { is_closed_yesno: 'NO', current_balance_amount: 100, currency_id: 'NGN' },
+    { is_closed_yesno: 'NO', current_balance_amount: 50 },
+    { is_closed_yesno: 'NO', current_balance_amount: 9, currency_id: 'USD' },
+    { is_closed_yesno: 'YES', current_balance_amount: 1000 },
+  ];
+  assert.deepEqual(openFixedReturns(rows), { count: 3, total: 150, foreign: 1 });
 });

@@ -512,3 +512,8 @@ textarea:focus-visible {
 .admin-button--primary,
 .admin-button--primary:hover:not(:disabled) { border-color: #0c0c0e; background: #0c0c0e; color: #fff; }
 .admin-table-wrap { overflow-x: auto; border: 0; border-radius: 0; background: transparent; }
+
+/* Actions that take something away from a customer. */
+.btn-ink.btn-ink--danger { background: #961a1c; }
+.btn-ink.btn-ink--danger:hover:not(:disabled) { background: #7a1517; }
+.btn-ink:disabled { cursor: not-allowed; opacity: 0.35; }
