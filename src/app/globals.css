@@ -505,3 +505,10 @@ textarea:focus-visible {
 
 .ant-switch.ant-switch-checked,
 .ant-switch.ant-switch-checked:hover:not(.ant-switch-disabled) { background: #961a1c; }
+
+/* Form-style filters on the ledger pages: rounded fields, black submit, no extra box round the table. */
+.admin-control { height: 40px; border-radius: 10px; font-size: 13px; }
+.admin-button { height: 40px; border-radius: 10px; padding: 0 16px; font-size: 13px; font-weight: 600; }
+.admin-button--primary,
+.admin-button--primary:hover:not(:disabled) { border-color: #0c0c0e; background: #0c0c0e; color: #fff; }
+.admin-table-wrap { overflow-x: auto; border: 0; border-radius: 0; background: transparent; }

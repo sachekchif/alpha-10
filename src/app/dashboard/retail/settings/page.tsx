@@ -1,7 +1,8 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
 import { useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { ArrowDownToLine, CheckCircle2, Landmark, Loader2, RefreshCw } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import { useToast } from '@/auth/components/ToastContainer';
 import BackendCapabilityNotice from '@/components/BackendCapabilityNotice';
@@ -26,7 +27,7 @@ const PRODUCT_GROUPS: CashInflowProductGroup[] = [
   'stocks',
 ];
 const INPUT_CLASS =
-  'mt-1 w-full rounded border border-gray-300 bg-white p-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
+  'mt-1 w-full rounded-[10px] border border-gray-200 bg-white p-2.5 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
 
 export default function RetailSettingsPage() {
   return (
@@ -138,19 +139,22 @@ function RetailSettingsContent() {
 
   return (
     <div className="flex w-full flex-col gap-6 pb-16">
-      <header className="border-b border-gray-200 pb-4 dark:border-gray-800">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
-          Retail Controls
-        </h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Cash-inflow and funding-account GL mappings documented by the Admin API.
-        </p>
-      </header>
+      <Hero
+        title="Retail Controls"
+        subtitle="Where customer money is booked, and the smallest amount a customer can invest."
+        loading={retailGLs.isLoading || fundingGLs.isLoading}
+        error={retailGLs.isError || fundingGLs.isError}
+        stats={[
+          { label: 'Cash-inflow mappings', value: String(retailMappings.length), hint: 'One per product', icon: <ArrowDownToLine size={18} /> },
+          { label: 'Funding accounts', value: String(fundingMappings.length), hint: 'Accounts money is sent from', icon: <Landmark size={18} /> },
+          { label: 'Active funding accounts', value: String(fundingMappings.filter((mapping) => mapping.isActive).length), hint: 'In use now', icon: <CheckCircle2 size={18} /> },
+        ]}
+      />
 
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-700">
+      <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex items-center justify-between bg-[#fbecec] px-5 py-3.5 dark:bg-gray-800">
           <div>
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Cash-inflow GL mappings</h2>
+            <h2 className="text-[15px] font-bold text-gray-950 dark:text-white">Cash-inflow GL mappings</h2>
             <p className="mt-1 text-xs text-gray-500">Values are loaded from the API; only returned records are editable.</p>
           </div>
           <button type="button" onClick={() => { setRetailEdits({}); void retailGLs.refetch(); }} aria-label="Refresh cash-inflow GL mappings">
@@ -217,7 +221,7 @@ function RetailSettingsContent() {
               <button
                 type="submit"
                 disabled={retailGLUpdate.isLoading || retailGLs.isLoading}
-                className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
+                className="btn-ink"
               >
                 {retailGLUpdate.isLoading ? 'Saving...' : 'Save cash-inflow mappings'}
               </button>
@@ -226,10 +230,10 @@ function RetailSettingsContent() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-700">
+      <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex items-center justify-between bg-[#fbecec] px-5 py-3.5 dark:bg-gray-800">
           <div>
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Funding account GLs</h2>
+            <h2 className="text-[15px] font-bold text-gray-950 dark:text-white">Funding account GLs</h2>
             <p className="mt-1 text-xs text-gray-500">Each returned funding GL can be saved individually.</p>
           </div>
           <button type="button" onClick={() => { setFundingEdits({}); void fundingGLs.refetch(); }} aria-label="Refresh funding account GLs">
@@ -276,7 +280,7 @@ function RetailSettingsContent() {
                   <button
                     type="submit"
                     disabled={fundingGLUpdate.isLoading}
-                    className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
+                    className="btn-ink"
                   >
                     {fundingGLUpdate.isLoading ? 'Saving...' : 'Save'}
                   </button>
@@ -287,8 +291,8 @@ function RetailSettingsContent() {
         )}
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-800">
-        <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Minimum investment amount</h2>
+      <section className="rounded-2xl border border-gray-200/80 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+        <h2 className="text-[15px] font-bold text-gray-950 dark:text-white">Minimum investment amount</h2>
         <p className="mt-1 text-xs text-gray-500">
           Set the smallest amount a customer can invest in a single transaction.
         </p>
@@ -308,7 +312,7 @@ function RetailSettingsContent() {
           <button
             type="submit"
             disabled={minimumInvestmentUpdate.isLoading}
-            className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
+            className="btn-ink"
           >
             {minimumInvestmentUpdate.isLoading ? 'Saving...' : 'Update minimum'}
           </button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Pill } from '@/components/ui/Record';
 import { PageHeader } from '@/components/ui/PageHeader';
 import React, { useState, useMemo } from 'react';
 import { Drawer, Switch, Pagination } from 'antd';
@@ -65,10 +66,10 @@ function PortfolioSettingsContent() {
       />
 
       {/* Main Tabbed Container */}
-      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 flex flex-col overflow-hidden">
+      <div className="flex flex-col">
 
         {/* Tab Header */}
-        <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 px-4 pt-2 gap-6 bg-gray-50/50 dark:bg-gray-900">
+        <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 gap-6">
           <button
             onClick={() => setActiveTab('categories')}
             className={`pb-3 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
@@ -196,7 +197,7 @@ function CategoriesTab() {
   return (
     <div>
       {/* Toolbar */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-3 bg-gray-50/50 dark:bg-gray-900/30">
+      <div className="table-toolbar justify-between py-3">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
           <input
@@ -256,7 +257,7 @@ function CategoriesTab() {
               {paginated.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-700/30 transition-colors">
                   <td className="px-5 py-3.5">
-                    <span className="font-mono text-xs font-semibold text-[#961A1C] bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded border border-red-200 dark:border-red-900">
+                    <span className="text-[13px] text-gray-600 dark:text-gray-400">
                       {item.code}
                     </span>
                   </td>
@@ -266,13 +267,7 @@ function CategoriesTab() {
                   </td>
 
                   <td className="px-5 py-3.5 text-center">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
-                      item.isActive
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200'
-                        : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 border border-gray-200'
-                    }`}>
-                      {item.isActive ? 'Active' : 'Inactive'}
-                    </span>
+                    <Pill tone={item.isActive ? 'good' : 'off'}>{item.isActive ? 'Active' : 'Inactive'}</Pill>
                   </td>
 
                   <td className="px-5 py-3.5 text-right">
@@ -508,7 +503,7 @@ function DurationsTab() {
   return (
     <div>
       {/* Toolbar */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-3 bg-gray-50/50 dark:bg-gray-900/30">
+      <div className="table-toolbar justify-between py-3">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
           <input
@@ -590,13 +585,7 @@ function DurationsTab() {
                   </td>
 
                   <td className="px-5 py-3.5 text-center">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
-                      item.isActive
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200'
-                        : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 border border-gray-200'
-                    }`}>
-                      {item.isActive ? 'Active' : 'Inactive'}
-                    </span>
+                    <Pill tone={item.isActive ? 'good' : 'off'}>{item.isActive ? 'Active' : 'Inactive'}</Pill>
                   </td>
 
                   <td className="px-5 py-3.5 text-right">

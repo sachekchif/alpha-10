@@ -1,8 +1,11 @@
 'use client';
 
+import { CheckCircle2, Clock, ListChecks, RefreshCw, XCircle } from 'lucide-react';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import { Pill } from '@/components/ui/Record';
 import { useState, type FormEvent } from 'react';
 import { Modal } from 'antd';
-import { AdminMetric, AdminPageShell, AdminPanel } from '@/components/dashboard/AdminPageShell';
 import {
   useGetAdminBillPaymentByIdQuery,
   useGetAdminBillPaymentsQuery,
@@ -59,20 +62,12 @@ function formatAmount(amount?: number, currency = 'NGN'): string {
   }).format(amount);
 }
 
-function statusStyle(status?: string): string {
-  switch (status?.toLowerCase()) {
-    case 'successful':
-    case 'completed':
-      return 'bg-emerald-50 text-emerald-700';
-    case 'pending':
-    case 'processing':
-      return 'bg-amber-50 text-amber-800';
-    case 'failed':
-    case 'reversed':
-      return 'bg-red-50 text-red-700';
-    default:
-      return 'bg-gray-100 text-gray-700';
-  }
+function statusTone(status?: string) {
+  const value = status?.toLowerCase();
+  if (value === 'successful' || value === 'completed') return 'good' as const;
+  if (value === 'pending') return 'warn' as const;
+  if (value === 'failed') return 'bad' as const;
+  return 'off' as const;
 }
 
 function getQueryFilter(filters: BillPaymentFilters, page: number): AdminBillPaymentsFilter {
@@ -106,11 +101,15 @@ export default function BillPaymentsPage() {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const query = useGetAdminBillPaymentsQuery(getQueryFilter(appliedFilters, page));
+  const everything = useGetAdminBillPaymentsQuery(getQueryFilter(EMPTY_FILTERS, 1));
+  const successful = useGetAdminBillPaymentsQuery(getQueryFilter({ ...EMPTY_FILTERS, status: 'Successful' }, 1));
+  const pending = useGetAdminBillPaymentsQuery(getQueryFilter({ ...EMPTY_FILTERS, status: 'Pending' }, 1));
+  const failed = useGetAdminBillPaymentsQuery(getQueryFilter({ ...EMPTY_FILTERS, status: 'Failed' }, 1));
+  const counts = [everything, successful, pending, failed];
   const detailQuery = useGetAdminBillPaymentByIdQuery(selectedId ?? '', { skip: !selectedId });
   const response = query.data?.data;
   const payments = response?.items ?? [];
   const totalCount = response?.totalCount ?? 0;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const hasValidResponse =
     Boolean(response) &&
     Array.isArray(response?.items) &&
@@ -130,24 +129,26 @@ export default function BillPaymentsPage() {
   }
 
   return (
-    <AdminPageShell
-      title="Bill payments"
-      description="Search and review bill-payment records received from the payment provider."
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminMetric
-          label="Bill-payment records"
-          value={totalCount.toLocaleString()}
-          detail="Total returned by the Admin API for these filters"
-          isLoading={query.isLoading}
-        />
-      </div>
+    <div className="w-full pb-12">
+      <Hero
+        title="Bill payments"
+        subtitle="Airtime, data and utility payments made by customers."
+        loading={counts.some((x) => x.isLoading)}
+        error={counts.some((x) => x.isError)}
+        actions={
+          <button type="button" className="btn-quiet" onClick={() => counts.concat(query).forEach((x) => void x.refetch())}>
+            <RefreshCw size={13} className={query.isFetching ? 'animate-spin' : ''} /> Refresh
+          </button>
+        }
+        stats={[
+          { label: 'All payments', value: (everything.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Every record received', icon: <ListChecks size={18} /> },
+          { label: 'Successful', value: (successful.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Completed', icon: <CheckCircle2 size={18} /> },
+          { label: 'Pending', value: (pending.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Still waiting', icon: <Clock size={18} /> },
+          { label: 'Failed', value: (failed.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Did not go through', icon: <XCircle size={18} /> },
+        ]}
+      />
+      <div>
 
-      <AdminPanel
-        title="Bill-payment ledger"
-        description="Monitor customer, provider, amount, status, and provider failure details."
-        actions={<span className="text-sm text-gray-500" aria-live="polite">{totalCount.toLocaleString()} records</span>}
-      >
         <form onSubmit={applyFilters} className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="xl:col-span-2">
             <span className="mb-1 block text-xs font-medium text-gray-600">Search payments</span>
@@ -197,7 +198,11 @@ export default function BillPaymentsPage() {
 
         {query.isError ? (
           <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
-            <p>Bill payments could not be loaded: {getErrorMessage(query.error)}</p>
+            <p>
+              {(query.error as { status?: unknown } | undefined)?.status === 404
+                ? 'Bill payments are not available yet: the server does not provide this list.'
+                : 'Bill payments could not be loaded. Check your connection and try again.'}
+            </p>
             <button type="button" className="mt-2 font-semibold underline" onClick={() => void query.refetch()}>Retry</button>
           </div>
         ) : query.isLoading ? (
@@ -232,27 +237,20 @@ export default function BillPaymentsPage() {
                       <td className="font-medium">{payment.transactionRef || payment.id}</td>
                       <td>{payment.customerName || payment.customerId || '—'}</td>
                       <td>{[payment.service, payment.provider].filter(Boolean).join(' · ') || '—'}</td>
-                      <td><span className={`rounded-full px-2 py-1 text-xs font-medium ${statusStyle(payment.status)}`}>{payment.status}</span></td>
+                      <td><Pill tone={statusTone(payment.status)}>{payment.status}</Pill></td>
                       <td className="text-right tabular-nums">{formatAmount(payment.amount, payment.currency || 'NGN')}</td>
                       <td>{payment.createdAt ? new Date(payment.createdAt).toLocaleString() : '—'}</td>
                       <td className="max-w-64 truncate" title={payment.failureReason}>{payment.failureReason || '—'}</td>
-                      <td><button type="button" className="font-semibold text-[#961A1C] hover:underline" onClick={() => setSelectedId(payment.id)}>Details</button></td>
+                      <td><button type="button" className="btn-ink btn-ink--sm" onClick={() => setSelectedId(payment.id)}>Details</button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
-              <span>Showing {totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount}</span>
-              <div className="flex items-center gap-2">
-                <button type="button" className="admin-button" disabled={page <= 1 || query.isFetching} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>
-                <span>Page {page} of {totalPages}</span>
-                <button type="button" className="admin-button" disabled={page >= totalPages || query.isFetching} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>Next</button>
-              </div>
-            </div>
+            <Pager page={page} pageSize={PAGE_SIZE} total={totalCount} onChange={setPage} />
           </>
         )}
-      </AdminPanel>
+      </div>
 
       <Modal
         title={selectedPayment?.transactionRef || 'Bill-payment details'}
@@ -285,6 +283,6 @@ export default function BillPaymentsPage() {
           </dl>
         ) : null}
       </Modal>
-    </AdminPageShell>
+    </div>
   );
 }

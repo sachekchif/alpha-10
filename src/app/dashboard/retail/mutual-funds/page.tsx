@@ -1,5 +1,8 @@
 'use client';
 
+import { Pill } from '@/components/ui/Record';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Drawer, Switch } from 'antd';
@@ -9,7 +12,6 @@ import {
   TrendingUp, Wifi, Upload, X,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { errorMessage } from '@/lib/apiError';
 import { listFrom } from '@/lib/listFrom';
 import { RoleGuard } from '@/auth/components/RoleGuard';
@@ -26,12 +28,6 @@ import { useToast } from '@/auth/components/ToastContainer';
 // ─── constants & helpers ───────────────────────────────────────────────────────
 const RISK_OPTIONS = ['All', 'Low Risk', 'Moderate Risk', 'High Risk', 'Very High Risk'];
 
-const RISK_META: Record<string, { color: string; bg: string; label: string }> = {
-  'Low Risk': { color: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800', label: 'Low Risk' },
-  'Moderate Risk': { color: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800', label: 'Moderate' },
-  'High Risk': { color: 'text-orange-700 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800', label: 'High Risk' },
-  'Very High Risk': { color: 'text-red-700 dark:text-red-400', bg: 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800', label: 'Very High' },
-};
 
 const emptyForm = (): CreateMutualFundRequest => ({
   fundId: '',
@@ -189,33 +185,34 @@ function MutualFundsContent() {
     <div className="flex flex-col gap-6 pb-12 w-full animate-in fade-in duration-500">
       
       {/* ── Page Header ─────────────────────────────────────────────────── */}
-      <PageHeader
+      <Hero
         title="Mutual funds"
-        description="The funds customers can invest in, with their risk, expected returns and allocations."
+        subtitle="The funds customers can invest in, with their risk, expected returns and allocations."
+        loading={isFetching && items.length === 0}
+        error={isError}
         actions={
           <>
-            <button
-              onClick={() => refetch()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            <button type="button" onClick={() => refetch()} className="btn-quiet">
+              <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} /> Refresh
             </button>
-            <button
-              id="create-fund-btn"
-              onClick={openCreate}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-gray-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
-            >
+            <button type="button" id="create-fund-btn" onClick={openCreate} className="btn-ink">
               <Plus size={14} /> Add fund
             </button>
           </>
         }
+        stats={[
+          { label: 'Funds', value: String(items.length), hint: 'In the catalogue', icon: <PieChart size={18} /> },
+          { label: 'Active', value: String(items.filter((fund) => fund.isActive !== false).length), hint: 'Customers can invest', icon: <Check size={18} /> },
+          { label: 'Featured', value: String(items.filter((fund) => fund.isRecommended).length), hint: 'Recommended to customers', icon: <Star size={18} /> },
+          { label: 'High risk', value: String(items.filter((fund) => fund.riskLevel?.includes('High')).length), hint: 'High or very high', icon: <TrendingUp size={18} /> },
+        ]}
       />
 
       {/* ── Main Mutual Funds Table Container ────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 overflow-hidden">
+      <div className="flex flex-col">
         
         {/* Toolbar */}
-        <div className="p-4 border-b border-gray-100 dark:border-gray-700/80 flex flex-col sm:flex-row gap-3 justify-between items-center">
+        <div className="table-toolbar mb-3 justify-between">
           
           {/* Search */}
           <div className="relative w-full sm:w-80">
@@ -258,8 +255,8 @@ function MutualFundsContent() {
         </div>
 
         {/* Content Table */}
-        <div className="min-h-[340px]">
-          {isFetching ? (
+        <div className="min-h-[340px] overflow-hidden rounded-2xl border border-gray-200/80 dark:border-gray-800">
+          {isFetching && items.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 gap-3 text-gray-400">
               <Loader2 size={28} className="animate-spin text-[#961A1C]" />
               <span className="text-sm font-medium">Loading mutual funds…</span>
@@ -279,7 +276,7 @@ function MutualFundsContent() {
           ) : (
             <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
               {/* Column Headers */}
-              <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-2.5 text-[12.5px] font-medium text-gray-500 dark:text-gray-500 bg-transparent dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-800 text-center">
+              <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-2.5 text-[13px] font-bold text-[#7a1517] dark:text-gray-200 bg-[#fbecec] dark:bg-gray-800 text-center">
                 <div className="col-span-5 text-left">Fund</div>
                 <div className="col-span-2 text-center">Risk level</div>
                 <div className="col-span-2 text-center">Expected return</div>
@@ -300,32 +297,8 @@ function MutualFundsContent() {
           )}
         </div>
 
-        {/* Pagination */}
-        {!isFetching && !isError && filtered.length > 0 && (
-          <div className="px-5 py-3.5 border-t border-gray-100 dark:border-gray-700 flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-            <span>
-              Showing <strong className="text-gray-700 dark:text-gray-300">{((currentPage - 1) * PAGE_SIZE) + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)}</strong> of <strong className="text-gray-700 dark:text-gray-300">{totalCount}</strong> funds
-            </span>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => setPageNumber(Math.max(1, currentPage - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 transition font-medium cursor-pointer"
-              >
-                ← Prev
-              </button>
-              <span className="flex items-center px-2 font-semibold text-gray-700 dark:text-gray-300">
-                {currentPage} / {totalPages}
-              </span>
-              <button
-                onClick={() => setPageNumber(Math.min(totalPages, currentPage + 1))}
-                disabled={currentPage >= totalPages}
-                className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 transition font-medium cursor-pointer"
-              >
-                Next →
-              </button>
-            </div>
-          </div>
+        {!isError && filtered.length > 0 && (
+          <Pager page={currentPage} pageSize={PAGE_SIZE} total={totalCount} onChange={setPageNumber} />
         )}
       </div>
 
@@ -579,14 +552,6 @@ function MutualFundsContent() {
 function MutualFundRow({
   item, onView, onEdit, onDelete,
 }: { item: MutualFundContent; onView: () => void; onEdit: () => void; onDelete: () => void }) {
-  const riskMeta = item.riskLevel
-    ? RISK_META[item.riskLevel]
-    : {
-        color: 'text-gray-600 dark:text-gray-400',
-        bg: 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700',
-        label: 'Not specified',
-      };
-
   return (
     <div className="grid grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-gray-50/60 dark:hover:bg-gray-700/20 transition-colors group border-b border-gray-50 dark:border-gray-800/40">
       {/* 2. Fund Product & Description Stack */}
@@ -603,22 +568,16 @@ function MutualFundRow({
         </p>
       </div>
 
-      {/* 3. Risk Level with Wifi icon */}
-      <div className="hidden md:flex col-span-2 justify-center items-center">
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${riskMeta.bg} ${riskMeta.color}`}>
-          <Wifi size={11} />
+      {/* Risk and return read as plain text, with a dot for the risk level */}
+      <div className="hidden md:flex col-span-2 justify-center items-center text-[13px]">
+        <Pill tone={item.riskLevel?.includes('High') ? 'bad' : item.riskLevel?.includes('Low') ? 'good' : item.riskLevel ? 'warn' : 'off'}>
           {item.riskLevel || 'Not specified'}
-        </span>
+        </Pill>
       </div>
 
-      {/* 4. Expected Yield & Duration */}
-      <div className="hidden md:flex col-span-2 flex-col justify-center items-center text-xs">
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-          <TrendingUp size={11} /> {item.expectedYieldLabel || 'Not specified'}
-        </span>
-        <span className="text-[10px] text-gray-400 mt-1">
-          {item.durationLabel || 'Not specified'}
-        </span>
+      <div className="hidden md:flex col-span-2 flex-col justify-center items-center">
+        <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{item.expectedYieldLabel || 'Not specified'}</span>
+        {item.durationLabel && <span className="mt-0.5 text-xs text-gray-400">{item.durationLabel}</span>}
       </div>
 
       {/* 5. Recommended Status */}

@@ -56,36 +56,42 @@ function LearnOverviewContent() {
   const {
     data: educationData,
     isFetching: fetchingEducation,
+    isError: failedEducation,
     refetch: refetchEducation,
   } = useGetInvestmentEducationsQuery();
 
   const {
     data: topicsData,
     isFetching: fetchingTopics,
+    isError: failedTopics,
     refetch: refetchTopics,
   } = useGetLearnTopicsQuery();
 
   const {
     data: articlesData,
     isFetching: fetchingArticles,
+    isError: failedArticles,
     refetch: refetchArticles,
   } = useGetLearnArticlesQuery();
 
   const {
     data: glossaryData,
     isFetching: fetchingGlossary,
+    isError: failedGlossary,
     refetch: refetchGlossary,
   } = useGetLearnGlossaryQuery();
 
   const {
     data: quizData,
     isFetching: fetchingQuiz,
+    isError: failedQuiz,
     refetch: refetchQuiz,
   } = useGetLearnQuizQuery();
 
   const {
     data: webinarsData,
     isFetching: fetchingWebinars,
+    isError: failedWebinars,
     refetch: refetchWebinars,
   } = useGetLearnWebinarsQuery();
 
@@ -114,12 +120,12 @@ function LearnOverviewContent() {
   };
 
   const sections = [
-    { title: 'Investment previews', count: educationCount, description: 'How each investment works: risk, capital, returns and withdrawals.', href: '/dashboard/retail/education', Icon: BookOpen, colour: '#961A1C' },
-    { title: 'Articles', count: articlesCount, description: 'Guides, market insight and reading material.', href: '/dashboard/learn/articles', Icon: FileText, colour: '#2f4ce0' },
-    { title: 'Topics', count: topicsCount, description: 'The categories that organise articles.', href: '/dashboard/learn/topics', Icon: FolderTree, colour: '#c2410c' },
-    { title: 'Glossary', count: glossaryCount, description: 'Financial terms in plain words.', href: '/dashboard/learn/glossary', Icon: BookMarked, colour: '#0f8a5f' },
-    { title: 'Quiz questions', count: quizCount, description: 'Multiple-choice checks on what investors understood.', href: '/dashboard/learn/quiz', Icon: HelpCircle, colour: '#7c3aed' },
-    { title: 'Webinars', count: webinarsCount, description: 'Recorded masterclasses and tutorials.', href: '/dashboard/learn/webinars', Icon: Video, colour: '#be185d' },
+    { title: 'Investment previews', count: failedEducation ? '—' : educationCount, description: 'How each investment works: risk, capital, returns and withdrawals.', href: '/dashboard/retail/education', Icon: BookOpen, colour: '#961A1C' },
+    { title: 'Articles', count: failedArticles ? '—' : articlesCount, description: 'Guides, market insight and reading material.', href: '/dashboard/learn/articles', Icon: FileText, colour: '#2f4ce0' },
+    { title: 'Topics', count: failedTopics ? '—' : topicsCount, description: 'The categories that organise articles.', href: '/dashboard/learn/topics', Icon: FolderTree, colour: '#c2410c' },
+    { title: 'Glossary', count: failedGlossary ? '—' : glossaryCount, description: 'Financial terms in plain words.', href: '/dashboard/learn/glossary', Icon: BookMarked, colour: '#0f8a5f' },
+    { title: 'Quiz questions', count: failedQuiz ? '—' : quizCount, description: 'Multiple-choice checks on what investors understood.', href: '/dashboard/learn/quiz', Icon: HelpCircle, colour: '#7c3aed' },
+    { title: 'Webinars', count: failedWebinars ? '—' : webinarsCount, description: 'Recorded masterclasses and tutorials.', href: '/dashboard/learn/webinars', Icon: Video, colour: '#be185d' },
   ];
 
   return (
@@ -158,8 +164,8 @@ function LearnOverviewContent() {
               </span>
             </span>
             <span className="mt-8 text-xl font-bold">{title}</span>
-            <span className="mt-1 text-sm text-white/85">{description}</span>
-            <span className="mt-5 inline-flex items-center gap-2 self-start rounded-xl bg-[#0c0c0e] px-4 py-2 text-[13px] font-semibold">
+            <span className="mb-5 mt-1 text-sm text-white/85">{description}</span>
+            <span className="mt-auto inline-flex items-center gap-2 self-start rounded-xl bg-[#0c0c0e] px-4 py-2 text-[13px] font-semibold">
               Manage {navigatingSection === title ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}
             </span>
           </button>

@@ -1,8 +1,11 @@
 'use client';
 
+import { CheckCircle2, Clock, ListChecks, RefreshCw, XCircle } from 'lucide-react';
+import { Hero } from '@/components/ui/Hero';
+import { Pager } from '@/components/ui/Pager';
+import { Pill } from '@/components/ui/Record';
 import { useState, type FormEvent } from 'react';
 import { Modal } from 'antd';
-import { AdminPageShell, AdminPanel } from '@/components/dashboard/AdminPageShell';
 import {
   useGetAdminTransactionByIdQuery,
   useGetAdminTransactionsQuery,
@@ -49,20 +52,12 @@ function formatAmount(amount: number, currency = 'NGN') {
   }).format(amount);
 }
 
-function statusStyle(status: string) {
-  switch (status.toLowerCase()) {
-    case 'successful':
-    case 'completed':
-      return 'bg-emerald-50 text-emerald-700';
-    case 'pending':
-    case 'processing':
-      return 'bg-amber-50 text-amber-800';
-    case 'failed':
-    case 'rejected':
-      return 'bg-red-50 text-red-700';
-    default:
-      return 'bg-gray-100 text-gray-700';
-  }
+function statusTone(status?: string) {
+  const value = status?.toLowerCase();
+  if (value === 'successful' || value === 'completed') return 'good' as const;
+  if (value === 'pending') return 'warn' as const;
+  if (value === 'failed') return 'bad' as const;
+  return 'off' as const;
 }
 
 function getTransactionFilters(filters: TransactionFilters, page: number): AdminTransactionsFilter {
@@ -89,6 +84,11 @@ export default function TransactionsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const transactionsQuery = useGetAdminTransactionsQuery(getTransactionFilters(appliedFilters, page));
+  const everything = useGetAdminTransactionsQuery(getTransactionFilters(EMPTY_FILTERS, 1));
+  const successful = useGetAdminTransactionsQuery(getTransactionFilters({ ...EMPTY_FILTERS, status: 'Successful' }, 1));
+  const pending = useGetAdminTransactionsQuery(getTransactionFilters({ ...EMPTY_FILTERS, status: 'Pending' }, 1));
+  const failed = useGetAdminTransactionsQuery(getTransactionFilters({ ...EMPTY_FILTERS, status: 'Failed' }, 1));
+  const counts = [everything, successful, pending, failed];
   const detailQuery = useGetAdminTransactionByIdQuery(selectedId ?? '', { skip: !selectedId });
   const response = transactionsQuery.data?.data;
   const items = response?.items ?? [];
@@ -97,7 +97,6 @@ export default function TransactionsPage() {
     Boolean(response) &&
     Array.isArray(response?.items) &&
     Number.isFinite(response?.totalCount);
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const selectedTransaction = detailQuery.data?.data;
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -113,15 +112,26 @@ export default function TransactionsPage() {
   }
 
   return (
-    <AdminPageShell
-      title="Transactions ledger"
-      description="Search and review transaction records across enabled General and Retail services."
-    >
-      <AdminPanel
-        title="Transaction records"
-        description="Results are provided by the unified Admin transactions API."
-        actions={<span className="text-sm text-gray-500" aria-live="polite">{totalCount.toLocaleString()} records</span>}
-      >
+    <div className="w-full pb-12">
+      <Hero
+        title="Transactions"
+        subtitle="Search and review transaction records across the platform."
+        loading={counts.some((x) => x.isLoading)}
+        error={counts.some((x) => x.isError)}
+        actions={
+          <button type="button" className="btn-quiet" onClick={() => counts.concat(transactionsQuery).forEach((x) => void x.refetch())}>
+            <RefreshCw size={13} className={transactionsQuery.isFetching ? 'animate-spin' : ''} /> Refresh
+          </button>
+        }
+        stats={[
+          { label: 'All transactions', value: (everything.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Every record received', icon: <ListChecks size={18} /> },
+          { label: 'Successful', value: (successful.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Completed', icon: <CheckCircle2 size={18} /> },
+          { label: 'Pending', value: (pending.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Still waiting', icon: <Clock size={18} /> },
+          { label: 'Failed', value: (failed.data?.data?.totalCount ?? 0).toLocaleString(), hint: 'Did not go through', icon: <XCircle size={18} /> },
+        ]}
+      />
+      <div>
+
         <form onSubmit={applyFilters} className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="xl:col-span-2">
             <span className="mb-1 block text-xs font-medium text-gray-600">Search</span>
@@ -216,7 +226,11 @@ export default function TransactionsPage() {
 
         {transactionsQuery.isError ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
-            <p>Transactions could not be loaded from the Admin API.</p>
+            <p>
+              {(transactionsQuery.error as { status?: unknown } | undefined)?.status === 404
+                ? 'Transactions are not available yet: the server does not provide this list.'
+                : 'Transactions could not be loaded. Check your connection and try again.'}
+            </p>
             <button type="button" className="mt-2 font-semibold underline" onClick={() => void transactionsQuery.refetch()}>
               Retry
             </button>
@@ -257,14 +271,12 @@ export default function TransactionsPage() {
                       <td>{transaction.segment}</td>
                       <td>{transaction.type}</td>
                       <td>
-                        <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusStyle(transaction.status)}`}>
-                          {transaction.status}
-                        </span>
+                        <Pill tone={statusTone(transaction.status)}>{transaction.status}</Pill>
                       </td>
                       <td className="text-right tabular-nums">{formatAmount(transaction.amount, transaction.currency || 'NGN')}</td>
                       <td>{new Date(transaction.createdAt).toLocaleString()}</td>
                       <td>
-                        <button type="button" className="font-semibold text-[#961A1C] hover:underline" onClick={() => setSelectedId(transaction.id)}>
+                        <button type="button" className="btn-ink btn-ink--sm" onClick={() => setSelectedId(transaction.id)}>
                           Details
                         </button>
                       </td>
@@ -273,33 +285,10 @@ export default function TransactionsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
-              <span>
-                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="admin-button"
-                  disabled={page <= 1 || transactionsQuery.isFetching}
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
-                >
-                  Previous
-                </button>
-                <span>Page {page} of {totalPages}</span>
-                <button
-                  type="button"
-                  className="admin-button"
-                  disabled={page >= totalPages || transactionsQuery.isFetching}
-                  onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <Pager page={page} pageSize={PAGE_SIZE} total={totalCount} onChange={setPage} />
           </>
         )}
-      </AdminPanel>
+      </div>
 
       <Modal
         title={selectedTransaction?.transactionRef || 'Transaction details'}
@@ -336,7 +325,7 @@ export default function TransactionsPage() {
           </dl>
         ) : null}
       </Modal>
-    </AdminPageShell>
+    </div>
   );
 }
 

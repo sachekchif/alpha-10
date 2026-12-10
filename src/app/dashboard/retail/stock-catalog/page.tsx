@@ -1,5 +1,6 @@
 'use client';
 
+import { Hero } from '@/components/ui/Hero';
 import React, { useState, useMemo } from 'react';
 import { Drawer, Modal, Select, Switch, Dropdown } from 'antd';
 import {
@@ -51,6 +52,12 @@ import {
   extractStockImages,
 } from '@/lib/normalize';
 import { fileToDataUri, toRenderableImageSrc } from '@/lib/imageFile';
+
+// Test records carry 1x1 pixel placeholders, which stretch into solid blocks; treat them as no image.
+function listImageSrc(value?: string | null) {
+  const src = toRenderableImageSrc(value);
+  return src?.startsWith('data:') && src.length < 150 ? null : src;
+}
 
 type ActiveTab = 'catalog' | 'logos';
 
@@ -584,52 +591,38 @@ function StockCatalogContent() {
 
   return (
     <div className="space-y-4 pb-14 w-full font-sans">
-      {/* ── Page Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-medium text-gray-900 dark:text-white leading-tight">
-            Stock Catalog
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Organize stock markets, categories, listed tickers, and company logos shown to retail investors.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefreshAll}
-            disabled={groupsQuery.isFetching || itemsQuery.isFetching || imagesQuery.isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw
-              size={13}
-              className={
-                groupsQuery.isFetching || itemsQuery.isFetching || imagesQuery.isFetching
-                  ? 'animate-spin'
-                  : ''
-              }
-            />
-            <span>Refresh</span>
-          </button>
-          {activeTab === 'catalog' ? (
+      <Hero
+        title="Stock Catalog"
+        subtitle="Pick a market, then a category, then manage its stocks and their logos."
+        loading={groupsQuery.isLoading || imagesQuery.isLoading}
+        error={groupsQuery.isError || imagesQuery.isError}
+        actions={
+          <>
             <button
               type="button"
-              onClick={openCreateGroup}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-md shadow-xs transition cursor-pointer"
+              onClick={handleRefreshAll}
+              disabled={groupsQuery.isFetching || itemsQuery.isFetching || imagesQuery.isFetching}
+              className="btn-quiet"
             >
-              <Plus size={14} /> Add Market
+              <RefreshCw size={13} className={groupsQuery.isFetching || itemsQuery.isFetching || imagesQuery.isFetching ? 'animate-spin' : ''} /> Refresh
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openAddLogo()}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gray-950 hover:bg-gray-800 rounded-md shadow-xs transition cursor-pointer"
-            >
-              <Plus size={14} /> Add / Replace Logo
-            </button>
-          )}
-        </div>
-      </div>
+            {activeTab === 'catalog' ? (
+              <button type="button" onClick={openCreateGroup} className="btn-ink">
+                <Plus size={14} /> Add Market
+              </button>
+            ) : (
+              <button type="button" onClick={() => openAddLogo()} className="btn-ink">
+                <Plus size={14} /> Add / Replace Logo
+              </button>
+            )}
+          </>
+        }
+        stats={[
+          { label: 'Markets', value: String(groups.length), hint: 'Exchanges customers see', icon: <Globe size={18} /> },
+          { label: selectedGroup ? `Categories in ${selectedGroup.name}` : 'Categories', value: String(kinds.length), hint: 'In the selected market', icon: <Layers size={18} /> },
+          { label: 'Logos', value: String(stockImages.length), hint: 'Company images uploaded', icon: <ImageIcon size={18} /> },
+        ]}
+      />
 
       {/* ── Top Tab Switcher ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 border-b border-gray-200 dark:border-gray-800">
@@ -730,7 +723,7 @@ function StockCatalogContent() {
                       }}
                       className={`p-3 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-[#961A1C]/8 dark:bg-[#961A1C]/20 border-l-3 border-l-[#961A1C]'
+                          ? 'bg-[#fbecec] dark:bg-gray-800'
                           : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'
                       }`}
                     >
@@ -857,7 +850,7 @@ function StockCatalogContent() {
               ) : (
                 kinds.map((kind) => {
                   const isSelected = selectedKind?.id === kind.id;
-                  const imgSrc = toRenderableImageSrc(kind.imageUrl);
+                  const imgSrc = listImageSrc(kind.imageUrl);
                   return (
                     <div
                       key={kind.id}
@@ -996,6 +989,14 @@ function StockCatalogContent() {
                   <Loader2 size={18} className="animate-spin text-[#961A1C]" />
                   <span className="text-xs">Loading stocks…</span>
                 </div>
+              ) : itemsQuery.isError ? (
+                <div className="space-y-2 px-4 py-12 text-center">
+                  <AlertCircle size={18} className="mx-auto text-[#961A1C]" />
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-300">Failed to load stocks</p>
+                  <button type="button" onClick={() => itemsQuery.refetch()} className="cursor-pointer text-xs font-semibold text-[#961A1C] underline">
+                    Try again
+                  </button>
+                </div>
               ) : filteredItems.length === 0 ? (
                 <div className="py-12 text-center space-y-2 px-4">
                   <TrendingUp size={26} className="mx-auto text-gray-300 dark:text-gray-600" />
@@ -1029,7 +1030,7 @@ function StockCatalogContent() {
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                     {filteredItems.map((item) => {
-                      const logoSrc = toRenderableImageSrc(
+                      const logoSrc = listImageSrc(
                         item.imageUrl || imageByCode[item.stockCode.toUpperCase()]
                       );
                       return (
@@ -1151,7 +1152,7 @@ function StockCatalogContent() {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                 {filteredLogos.map((img) => {
-                  const src = toRenderableImageSrc(img.imageUrl);
+                  const src = listImageSrc(img.imageUrl);
                   return (
                     <div
                       key={img.stockCode}

@@ -3,8 +3,8 @@
 import { Hero } from '@/components/ui/Hero';
 import type { ApiFailure } from '@/lib/apiError';
 import React, { useState, useMemo, useEffect } from 'react';
-import { Modal, Select, Switch, Tooltip } from 'antd';
-import { ShieldCheck, Search, RefreshCw, AlertCircle, Loader2, Lock, Check, RotateCcw, ChevronDown, ChevronRight, ArrowRight, Users } from 'lucide-react';
+import { Modal, Switch } from 'antd';
+import { ShieldCheck, Search, RefreshCw, AlertCircle, Loader2, Lock, Check, RotateCcw, ArrowRight, Users } from 'lucide-react';
 import { RoleGuard } from '@/auth/components/RoleGuard';
 import {
   useGetPermissionsQuery,
@@ -41,9 +41,8 @@ function RolesPermissionsContent() {
   const toast = useToast();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [moduleFilter, setModuleFilter] = useState<string>('All');
+  const [selectedRole, setSelectedRole] = useState('');
   const [onlyChanged, setOnlyChanged] = useState(false);
-  const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [edits, setEdits] = useState<Record<string, boolean>>({});
   const [isReviewOpen, setIsReviewOpen] = useState(false);
 
@@ -55,12 +54,6 @@ function RolesPermissionsContent() {
   const humanizedActions = useMemo<HumanizedAction[]>(() => {
     return matrix.actions.map((a) => humanizeAction(a));
   }, [matrix.actions]);
-
-  const modules = useMemo<string[]>(() => {
-    const set = new Set<string>();
-    humanizedActions.forEach((a) => set.add(a.module));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [humanizedActions]);
 
   // Compute pending changes by comparing edits against server state
   const pendingChanges = useMemo<PendingChange[]>(() => {
@@ -163,35 +156,24 @@ function RolesPermissionsContent() {
     }
   };
 
-  // Filtered actions grouped by module
-  const groupedActions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = humanizedActions.filter((item) => {
-      if (moduleFilter !== 'All' && item.module !== moduleFilter) return false;
-      if (q) {
-        const matchLabel = item.label.toLowerCase().includes(q);
-        const matchModule = item.module.toLowerCase().includes(q);
-        const matchRaw = item.raw.toLowerCase().includes(q);
-        if (!matchLabel && !matchModule && !matchRaw) return false;
-      }
-      if (onlyChanged) {
-        const hasDirty = matrix.roles.some((r) => isCellDirty(r, item.raw));
-        if (!hasDirty) return false;
-      }
-      return true;
-    });
+  const role =
+    matrix.roles.find((r) => r === selectedRole) ?? matrix.roles.find((r) => !isSuperAdmin(r)) ?? matrix.roles[0] ?? '';
+  const locked = isSuperAdmin(role);
 
-    const groups: Record<string, HumanizedAction[]> = {};
-    for (const act of filtered) {
-      if (!groups[act.module]) groups[act.module] = [];
-      groups[act.module].push(act);
-    }
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [humanizedActions, moduleFilter, searchQuery, onlyChanged, matrix.roles, edits, matrix.allowed]);
+  // The chosen role's permissions, grouped by area of the dashboard.
+  const q = searchQuery.trim().toLowerCase();
+  const visible = humanizedActions.filter((item) => {
+    if (q && ![item.label, item.module, item.raw].some((text) => text.toLowerCase().includes(q))) return false;
+    return !onlyChanged || isCellDirty(role, item.raw);
+  });
+  const groupedActions = Object.entries(
+    visible.reduce<Record<string, HumanizedAction[]>>((groups, action) => {
+      (groups[action.module] ??= []).push(action);
+      return groups;
+    }, {})
+  ).sort(([a], [b]) => a.localeCompare(b));
 
-  const toggleModuleCollapse = (mod: string) => {
-    setCollapsedModules((prev) => ({ ...prev, [mod]: !prev[mod] }));
-  };
+  const allowedCount = (r: string) => humanizedActions.filter((a) => getCellValue(r, a.raw)).length;
 
   const errStatus = (error as ApiFailure | undefined)?.status || (error as ApiFailure | undefined)?.data?.statusCode;
   const isForbidden = errStatus === 401 || errStatus === 403;
@@ -200,7 +182,7 @@ function RolesPermissionsContent() {
     <div className="space-y-4 pb-16 w-full font-sans">
       <Hero
         title="Roles & Permissions"
-        subtitle="Choose what each admin role can do. Super Admin always has full access."
+        subtitle="Pick a role on the left, then switch on what it is allowed to do."
         loading={isFetching && matrix.actions.length === 0}
         error={isError}
         actions={
@@ -222,225 +204,129 @@ function RolesPermissionsContent() {
         ]}
       />
 
-      {/* ── Main Content Card ─────────────────────────────────────────────────── */}
+      {/* ── Roles on the left, the chosen role's permissions on the right ───── */}
       <div className="flex flex-col">
-        {/* Filters Toolbar */}
-        <div className="table-toolbar mb-3">
-          <div className="relative min-w-[220px] flex-1 max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={13} />
-            <input
-              type="text"
-              placeholder="Search capability or section..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-[#961A1C]"
-            />
-          </div>
-
-          <Select
-            size="small"
-            value={moduleFilter}
-            onChange={(val: string) => setModuleFilter(val)}
-            className="w-44 text-xs"
-            options={[
-              { value: 'All', label: 'All Sections' },
-              ...modules.map((m) => ({ value: m, label: m })),
-            ]}
-          />
-
-          <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer select-none ml-1">
-            <Switch
-              size="small"
-              checked={onlyChanged}
-              onChange={(checked) => setOnlyChanged(checked)}
-            />
-            <span>Show only unsaved changes</span>
-          </label>
-
-          {(searchQuery || moduleFilter !== 'All' || onlyChanged) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setModuleFilter('All');
-                setOnlyChanged(false);
-              }}
-              className="text-[11px] text-gray-500 hover:text-[#961A1C] underline font-medium cursor-pointer"
-            >
-              Reset filters
-            </button>
-          )}
-
-          <div className="ml-auto flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
-            <span className="inline-flex items-center gap-1">
-              <Lock size={11} className="text-gray-400" /> Super Admin is locked
-            </span>
-          </div>
-        </div>
-
-        {/* Matrix Body */}
-        <div className="min-h-[340px]">
-          {isError ? (
-            <div className="flex flex-col items-center justify-center py-16 px-6 gap-3 text-center">
-              <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/40 flex items-center justify-center">
-                <AlertCircle size={20} className="text-[#961A1C]" />
-              </div>
-              <div className="max-w-md">
-                <h4 className="text-sm font-bold text-gray-900 dark:text-white">
-                  {isForbidden ? 'Permission denied' : 'Failed to load permissions'}
-                </h4>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {isForbidden
-                    ? "You don't have permission to view or change role permissions."
-                    : (error as ApiFailure | undefined)?.data?.statusMessage ||
-                      'Could not load the role permissions matrix right now.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => refetch()}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-950 hover:bg-gray-800 text-white rounded-md text-xs font-semibold shadow-2xs transition cursor-pointer"
-              >
-                <span>Try Again</span>
-              </button>
-            </div>
-          ) : isFetching && matrix.actions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-2.5 text-gray-400">
-              <Loader2 size={24} className="animate-spin text-[#961A1C]" />
-              <span className="text-xs font-medium">Loading roles &amp; permissions…</span>
-            </div>
-          ) : groupedActions.length === 0 ? (
-            <div className="py-16 text-center px-4">
-              <ShieldCheck className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={36} />
-              <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
-                No matching permissions
+        {isError ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+            <AlertCircle size={22} className="text-[#961A1C]" />
+            <div className="max-w-md">
+              <h4 className="text-sm font-bold text-gray-900 dark:text-white">
+                {isForbidden ? 'Permission denied' : 'Failed to load permissions'}
               </h4>
-              <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                {searchQuery || moduleFilter !== 'All' || onlyChanged
-                  ? 'No capabilities match your current filter settings.'
-                  : 'No role permissions have been configured yet.'}
+              <p className="mt-1 text-xs text-gray-500">
+                {isForbidden
+                  ? "You don't have permission to view or change role permissions."
+                  : (error as ApiFailure | undefined)?.data?.statusMessage || 'Could not load the role permissions right now.'}
               </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="platform-table w-full text-left text-xs border-collapse">
-                <thead className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 bg-gray-100/80 dark:bg-gray-800/80">
-                  <tr>
-                    <th className="px-4 py-2.5 min-w-[260px] border-b sticky left-0 bg-gray-100 dark:bg-gray-800 z-20">
-                      Capability
-                    </th>
-                    {matrix.roles.map((role) => {
-                      const locked = isSuperAdmin(role);
-                      return (
-                        <th
-                          key={role}
-                          className="px-3 py-2.5 text-center border-b border-r last:border-r-0 border-gray-200 dark:border-gray-700 whitespace-nowrap min-w-[120px]"
-                        >
-                          <div className="inline-flex items-center justify-center gap-1">
-                            <span>{getRoleLabel(role)}</span>
-                            {locked && (
-                              <Tooltip title="Super Admin permissions cannot be changed">
-                                <Lock size={11} className="text-gray-400" />
-                              </Tooltip>
-                            )}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                  {groupedActions.map(([moduleName, actions]) => {
-                    const isCollapsed = Boolean(collapsedModules[moduleName]);
-                    return (
-                      <React.Fragment key={moduleName}>
-                        <tr
-                          onClick={() => toggleModuleCollapse(moduleName)}
-                          className="bg-gray-50/90 dark:bg-gray-800/50 hover:bg-gray-100/80 dark:hover:bg-gray-800 cursor-pointer select-none"
-                        >
-                          <td
-                            colSpan={matrix.roles.length + 1}
-                            className="px-3.5 py-2 border-b border-gray-200 dark:border-gray-700"
+            <button type="button" onClick={() => refetch()} className="btn-ink">
+              Try again
+            </button>
+          </div>
+        ) : isFetching && matrix.actions.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-gray-400">
+            <Loader2 size={24} className="animate-spin text-[#961A1C]" />
+            <span className="text-xs font-medium">Loading roles and permissions…</span>
+          </div>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-[240px_1fr]">
+            <section aria-label="Roles">
+              <h2 className="mb-2 text-sm font-bold text-gray-950 dark:text-white">1. Pick a role</h2>
+              <div className="overflow-hidden rounded-2xl border border-gray-200/80 dark:border-gray-800">
+                {matrix.roles.map((r) => {
+                  const active = r === role;
+                  const unsaved = pendingChanges.filter((change) => change.role === r).length;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedRole(r)}
+                      className={`block w-full cursor-pointer border-b border-gray-100 px-4 py-3 text-left last:border-b-0 dark:border-gray-800 ${
+                        active ? 'bg-[#fbecec] dark:bg-gray-800' : 'hover:bg-[#fdf6f6] dark:hover:bg-gray-800/50'
+                      }`}
+                    >
+                      <span className={`flex items-center gap-1.5 text-sm font-semibold ${active ? 'text-[#7a1517] dark:text-white' : 'text-gray-900 dark:text-gray-200'}`}>
+                        {getRoleLabel(r)}
+                        {isSuperAdmin(r) && <Lock size={12} />}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-gray-500">
+                        {isSuperAdmin(r) ? 'Everything, always' : `${allowedCount(r)} of ${humanizedActions.length} allowed`}
+                        {unsaved > 0 && <span className="font-semibold text-amber-700"> · {unsaved} unsaved</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section aria-label="Permissions">
+              <h2 className="mb-2 text-sm font-bold text-gray-950 dark:text-white">
+                2. Choose what {role ? getRoleLabel(role) : 'this role'} can do
+              </h2>
+              <div className="table-toolbar mb-3">
+                <div className="relative min-w-[220px] max-w-xs flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+                  <input
+                    type="text"
+                    placeholder="Search permissions..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full border border-gray-200 bg-white pl-9 pr-3 text-gray-900 focus:border-[#961A1C] focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                  />
+                </div>
+                <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-gray-600 dark:text-gray-300">
+                  <Switch size="small" checked={onlyChanged} onChange={setOnlyChanged} />
+                  Only unsaved changes
+                </label>
+              </div>
+
+              {locked && (
+                <p className="mb-3 rounded-xl border border-gray-200 px-4 py-3 text-[13px] text-gray-700 dark:border-gray-800 dark:text-gray-300">
+                  Super Admin can do everything. This cannot be changed.
+                </p>
+              )}
+
+              <div className="overflow-hidden rounded-2xl border border-gray-200/80 dark:border-gray-800">
+                {groupedActions.length === 0 ? (
+                  <p className="px-4 py-12 text-center text-sm text-gray-500">No permissions match.</p>
+                ) : (
+                  groupedActions.map(([moduleName, actions]) => (
+                    <div key={moduleName}>
+                      <h3 className="bg-[#fbecec] px-4 py-2 text-[13px] font-bold text-[#7a1517] dark:bg-gray-800 dark:text-gray-200">
+                        {moduleName}
+                      </h3>
+                      {actions.map((act) => {
+                        const checked = getCellValue(role, act.raw);
+                        const sentence = `${act.label} ${act.module.toLowerCase()}`;
+                        return (
+                          <label
+                            key={act.raw}
+                            className="flex cursor-pointer items-center justify-between gap-4 border-b border-gray-100 px-4 py-3.5 last:border-b-0 hover:bg-[#fdf6f6] dark:border-gray-800 dark:hover:bg-gray-800/50"
                           >
-                            <div className="flex items-center gap-2">
-                              {isCollapsed ? (
-                                <ChevronRight size={14} className="text-gray-500" />
-                              ) : (
-                                <ChevronDown size={14} className="text-gray-500" />
-                              )}
-                              <span className="text-xs font-bold text-gray-800 dark:text-gray-200">
-                                {moduleName}
+                            <span className="text-sm text-gray-900 dark:text-gray-100">{sentence}</span>
+                            <span className="flex shrink-0 items-center gap-3">
+                              {isCellDirty(role, act.raw) && <span className="text-xs font-semibold text-amber-700">Not saved</span>}
+                              <span className={`w-20 text-right text-[13px] ${checked ? 'font-semibold text-emerald-700' : 'text-gray-400'}`}>
+                                {checked ? 'Allowed' : 'No access'}
                               </span>
-                              <span className="text-[11px] text-gray-400 font-medium">
-                                ({actions.length} {actions.length === 1 ? 'action' : 'actions'})
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                        {!isCollapsed &&
-                          actions.map((act) => (
-                            <tr
-                              key={act.raw}
-                              className="hover:bg-blue-50/20 dark:hover:bg-gray-800/40 transition-colors"
-                            >
-                              <td className="px-4 py-2.5 align-middle border-b sticky left-0 bg-white dark:bg-gray-900 z-10">
-                                <div className="font-medium text-xs text-gray-900 dark:text-white">
-                                  {act.label}
-                                </div>
-                                <div className="text-[11px] text-gray-400 dark:text-gray-500">
-                                  {act.module}
-                                </div>
-                              </td>
-                              {matrix.roles.map((role) => {
-                                const locked = isSuperAdmin(role);
-                                const checked = getCellValue(role, act.raw);
-                                const dirty = isCellDirty(role, act.raw);
-                                return (
-                                  <td
-                                    key={role}
-                                    className={`px-3 py-2.5 text-center align-middle border-b border-r last:border-r-0 border-gray-200 dark:border-gray-800 ${
-                                      dirty
-                                        ? 'bg-amber-50/70 dark:bg-amber-950/20'
-                                        : ''
-                                    }`}
-                                  >
-                                    <div className="inline-flex items-center justify-center gap-1.5">
-                                      <Tooltip
-                                        title={
-                                          locked
-                                            ? 'Super Admin always has full access'
-                                            : `${getRoleLabel(role)} — ${act.label}: ${
-                                                checked ? 'Allowed' : 'Not allowed'
-                                              }`
-                                        }
-                                      >
-                                        <Switch
-                                          size="small"
-                                          checked={checked}
-                                          disabled={locked || isSaving}
-                                          onChange={(next) => handleToggle(role, act.raw, next)}
-                                        />
-                                      </Tooltip>
-                                      {dirty && (
-                                        <span
-                                          className="w-1.5 h-1.5 rounded-full bg-amber-500"
-                                          title="Unsaved change"
-                                        />
-                                      )}
-                                    </div>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                              <Switch
+                                aria-label={`${getRoleLabel(role)}: ${sentence}`}
+                                checked={checked}
+                                disabled={locked || isSaving}
+                                onChange={(next) => handleToggle(role, act.raw, next)}
+                              />
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
 
         {/* Sticky Unsaved Changes Bar */}
         {pendingChanges.length > 0 && (
